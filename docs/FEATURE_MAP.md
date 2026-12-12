@@ -3,6 +3,7 @@
 | Функция | Основной владелец | Состояние | Ближайшая проверка |
 |---|---|---|---|
 | Bootstrap, F8, Fabric events, tick order | `CndlChatPlusClient` | gate + fixed runtime + transient client state | `CndlChatPlusClientLifecycleTest`, ручной F8 |
+| Локальная команда `/калькулятор` | `CndlChatPlusClient`, `CalculatorScreen`, `Calculator` | выражение хранится только на открытом экране | `CalculatorTest`, ручная проверка мыши и клавиатуры |
 | Multiplayer gate и normalization | `VanillaBoxConnectionGate`, `ServerAddressNormalizer` | любой корректный normalized address или inactive | `VanillaBoxConnectionGateTest` |
 | Fixed config и compatible view | `VanillaBoxConfig`, `VanillaBoxConfigStore`, `ConfigManager`, `ResponderConfig`, `ResponderConfigJson`, `ConfigOperationResult` | `server-templates/vanilla-box.json` + compatible main JSON; missing-field-only persisted `psKick` migration | `VanillaBoxConfigStoreTest`, `ConfigManagerTest`, `ResponderConfigTest` |
 | Runtime snapshot, generation и reset | `VanillaBoxRuntime`, `VanillaBoxSnapshot`, `RuntimeResetCoordinator`, `CompiledParserSettings`, `CompiledFilterSet` | immutable snapshot или inactive | `VanillaBoxRuntimeTest`, `FriendRuntimeIsolationTest`, `VanillaBoxParserSettingsTest` |

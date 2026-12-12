@@ -42,6 +42,7 @@ public final class CndlChatPlusClient implements ClientModInitializer {
 	public static ChatAlertService CHAT_ALERTS;
 	public static ChatBookmarkStore CHAT_BOOKMARKS;
 	private ChatVisibilityFilter visibilityFilter;
+	private boolean calculatorRequested;
 
 	@Override
 	public void onInitializeClient() {
@@ -109,6 +110,11 @@ public final class CndlChatPlusClient implements ClientModInitializer {
 		CustomChatOutgoingService customChatOutgoing = new CustomChatOutgoingService(CHAT_TABS,
 				outgoingChatService, CndlChatPlusClient::showSendFailure);
 		ClientSendMessageEvents.ALLOW_CHAT.register(message -> !customChatOutgoing.route(message));
+		ClientSendMessageEvents.ALLOW_COMMAND.register(command -> {
+			if (!"калькулятор".equalsIgnoreCase(command.strip())) return true;
+			calculatorRequested = true;
+			return false;
+		});
 		CHAT_SEARCH = new ChatSearchState(() -> Boolean.TRUE.equals(CONFIG.chatSearchEnabled));
 		CHAT_ALERTS = new ChatAlertService(() -> Boolean.TRUE.equals(CONFIG.chatAlertsEnabled),
 				CONFIG.chatAlertRules);
@@ -127,6 +133,11 @@ public final class CndlChatPlusClient implements ClientModInitializer {
 				PlatformInput.nativeF8(),
 				category));
 		ClientTickEvents.END_CLIENT_TICK.register(minecraft -> {
+			// Чат закрывается после обработки команды.
+			if (calculatorRequested) {
+				calculatorRequested = false;
+				if (minecraft.player != null) ClientUi.setScreen(minecraft, new CalculatorScreen());
+			}
 			boolean connectionActive = CONNECTION_GATE.active();
 			while (openScreen.consumeClick()) {
 				ClientUi.setScreen(minecraft, new ResponderScreen(CONFIG));

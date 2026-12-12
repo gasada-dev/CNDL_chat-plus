@@ -117,6 +117,21 @@ final class ChatTabControllerTest {
 	}
 
 	@Test
+	void copiedDiscordReplyWithHeadStaysOutOfSystemTab() {
+		Component original = Component.literal("(Discord) ① Player » ⚓ Other, привет");
+		controller.recordMessage(original, true);
+		Component compact = DiscordMarkerDisplay.compact(original);
+		controller.remapComponent(original, compact);
+		Component copy = Component.literal("[12:34] [Player head]").append(compact.copy());
+
+		controller.selectTab(ChatTab.SYSTEM, null);
+		assertFalse(controller.isVisible(copy, true));
+		assertTrue(controller.isVisible(Component.literal("Сервер » (D) Player » текст"), true));
+		controller.selectTab(ChatTab.DISCORD, null);
+		assertTrue(controller.isVisible(copy, true));
+	}
+
+	@Test
 	void remappedDiscordSymbolKeepsOriginalClassification() {
 		Component original = Component.literal("(Discord) Player_1 » привет");
 		controller.recordMessage(original, false);
