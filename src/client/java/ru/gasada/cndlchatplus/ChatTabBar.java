@@ -18,7 +18,8 @@ public final class ChatTabBar {
 	// vanilla: нижняя граница чата = screenHeight - 40, а не у input-строки
 	private static final int BOTTOM_MARGIN = 40;
 	private static final String SEARCH_HINT = "Ctrl+F - поиск";
-	private static final String BOOKMARKS = "Закладки";
+	private static final String BOOKMARKS = "Заметки";
+	private static final String DIALOGS = "Мессенджер";
 	private static int page;
 	private static int lastOverflowWidth = -1;
 	private static List<ChatTabDefinition> lastDefinitions = List.of();
@@ -237,6 +238,13 @@ public final class ChatTabBar {
 			int screenHeight, int mouseX, int mouseY, Minecraft minecraft) {
 		if (CndlChatPlusClient.CHAT_BOOKMARKS == null) return;
 		BookmarkRect rect = bookmarkRect(font, screenWidth, screenHeight, minecraft);
+		BookmarkRect dialogs = dialogsRect(rect, font, screenWidth);
+		if (dialogs != null) {
+			graphics.roundedRect(dialogs.x0(), dialogs.y0(), dialogs.x1(), dialogs.y1(), safeRadiusMedium(),
+					safeBorderWidth(), chatTabOutline(),
+					dialogs.contains(mouseX, mouseY) ? chatTabBackgroundHover() : chatTabBackground());
+			renderTabText(graphics, font, DIALOGS, dialogs.x0() + chatIndent(), dialogs.y0(), chatTabTextActive(), textScale());
+		}
 		graphics.roundedRect(rect.x0(), rect.y0(), rect.x1(), rect.y1(), safeRadiusMedium(),
 				safeBorderWidth(), chatTabOutline(),
 				rect.contains(mouseX, mouseY) ? chatTabBackgroundHover() : chatTabBackground());
@@ -248,12 +256,25 @@ public final class ChatTabBar {
 
 	public static boolean clickBookmarks(Screen parent, Font font, int screenWidth, int screenHeight,
 			double mouseX, double mouseY, Minecraft minecraft) {
+		BookmarkRect dialogs = dialogsRect(bookmarkRect(font, screenWidth, screenHeight, minecraft), font, screenWidth);
+		if (dialogs != null && dialogs.contains(mouseX, mouseY)) {
+			ClientUi.setScreen(minecraft, new DialogScreen(parent));
+			return true;
+		}
 		if (CndlChatPlusClient.CHAT_BOOKMARKS == null
 				|| !bookmarkRect(font, screenWidth, screenHeight, minecraft).contains(mouseX, mouseY)) {
 			return false;
 		}
 		ClientUi.setScreen(minecraft, new ChatBookmarksScreen(parent, CndlChatPlusClient.CHAT_BOOKMARKS));
 		return true;
+	}
+
+	private static BookmarkRect dialogsRect(BookmarkRect bookmarks, Font font, int width) {
+		ChatTabController tabs = CndlChatPlusClient.CHAT_TABS;
+		if (tabs == null || !tabs.enabled() || tabs.activeDefinition().builtIn() != ChatTab.PRIVATE) return null;
+		int x = bookmarks.x1() + TAB_LAYOUT_GAP;
+		int end = x + scaled(font.width(DIALOGS)) + 2 * chatIndent();
+		return end > width ? null : new BookmarkRect(x, bookmarks.y0(), end, bookmarks.y1());
 	}
 
 	private static BookmarkRect bookmarkRect(Font font, int screenWidth, int screenHeight, Minecraft minecraft) {
@@ -291,7 +312,11 @@ public final class ChatTabBar {
 		}
 		for (TabRect rect : layout.tabs()) {
 			if (rect.contains(mouseX, mouseY)) {
-				tabs.selectTab(rect.definition(), minecraft);
+				if (rect.definition().builtIn() == ChatTab.PRIVATE && tabs.activeDefinition().builtIn() == ChatTab.PRIVATE) {
+					ClientUi.setScreen(minecraft, new DialogScreen(ClientUi.currentScreen(minecraft)));
+				} else {
+					tabs.selectTab(rect.definition(), minecraft);
+				}
 				return true;
 			}
 		}

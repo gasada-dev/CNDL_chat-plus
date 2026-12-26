@@ -17,6 +17,22 @@ public final class ChatMessageTextSanitizer {
 		return text == null ? "" : CHAT_HEAD_LABEL.matcher(text).replaceAll("");
 	}
 
+	static java.util.BitSet originalPositions(String text, java.util.BitSet sanitized) {
+		var labels = CHAT_HEAD_LABEL.matcher(text);
+		if (!labels.find()) return sanitized;
+		var result = new java.util.BitSet();
+		int shift = 0;
+		boolean more = true;
+		for (int bit = sanitized.nextSetBit(0); bit >= 0; bit = sanitized.nextSetBit(bit + 1)) {
+			while (more && labels.start() <= bit + shift) {
+				shift += labels.end() - labels.start();
+				more = labels.find();
+			}
+			result.set(bit + shift);
+		}
+		return result;
+	}
+
 	public static String stripDisplayFormatting(String text) {
 		return text == null ? "" : DISPLAY_FORMATTING.matcher(text).replaceAll("");
 	}

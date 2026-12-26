@@ -72,11 +72,19 @@ public final class FriendsHud {
 		int boxHeight = 8 + (online.size() + 1) * 11;
 		int x = graphics.guiWidth() - boxWidth - 5;
 		int y = graphics.guiHeight() - boxHeight - 5;
-		graphics.fill(x, y, x + boxWidth, y + boxHeight, ThemeTokens.hudSurface());
-		graphics.outline(x, y, boxWidth, boxHeight, ThemeTokens.border());
-		graphics.text(font, title, x + 6, y + 4, ThemeTokens.text());
+		HudLayout layout = HudLayout.Element.FRIENDS.layout();
+		int totalHeight = occupiedHeight(snapshot, CndlChatPlusClient.CONFIG.friendHudLimit) - 5;
+		int totalWidth = boxWidth;
+		for (String notice : snapshot.notices()) {
+			totalWidth = Math.max(totalWidth, Math.round(font.width(notice + " в сети!") * 1.15F) + 16);
+		}
+		layout.frame(graphics.guiWidth(), graphics.guiHeight(), graphics.guiWidth() - totalWidth - 5,
+				graphics.guiHeight() - totalHeight - 5, totalWidth, totalHeight).push(graphics);
+		graphics.fill(x, y, x + boxWidth, y + boxHeight, layout.tint(ThemeTokens.hudSurface()));
+		graphics.outline(x, y, boxWidth, boxHeight, layout.tint(ThemeTokens.border()));
+		graphics.text(font, title, x + 6, y + 4, layout.tint(ThemeTokens.text()));
 		for (int index = 0; index < online.size(); index++) {
-			graphics.text(font, "● " + online.get(index), x + 6, y + 15 + index * 11, ThemeTokens.online());
+			graphics.text(font, "● " + online.get(index), x + 6, y + 15 + index * 11, layout.tint(ThemeTokens.online()));
 		}
 
 		int noticeY = y - 5;
@@ -87,18 +95,21 @@ public final class FriendsHud {
 			int noticeWidth = Math.round(font.width(notice) * noticeScale) + 16;
 			noticeY -= 20;
 			int noticeX = graphics.guiWidth() - noticeWidth - 5;
-			graphics.fill(noticeX, noticeY, noticeX + noticeWidth, noticeY + 18, ThemeTokens.noticeSurface());
-			graphics.outline(noticeX, noticeY, noticeWidth, 18, ThemeTokens.accent());
+			graphics.fill(noticeX, noticeY, noticeX + noticeWidth, noticeY + 18, layout.tint(ThemeTokens.noticeSurface()));
+			graphics.outline(noticeX, noticeY, noticeWidth, 18, layout.tint(ThemeTokens.accent()));
 			graphics.pushPose();
 			graphics.translatePose(noticeX + 8, noticeY + 4);
 			graphics.scalePose(noticeScale);
-			graphics.text(font, notice, 0, 0, ThemeTokens.online());
+			graphics.text(font, notice, 0, 0, layout.tint(ThemeTokens.online()));
 			graphics.popPose();
 		}
+		graphics.popPose();
 	}
 
 	int occupiedHeight() {
-		return occupiedHeight(snapshot, CndlChatPlusClient.CONFIG.friendHudLimit);
+		HudLayout layout = HudLayout.Element.FRIENDS.layout();
+		if (layout.x() >= 0) return 0;
+		return Math.round(occupiedHeight(snapshot, CndlChatPlusClient.CONFIG.friendHudLimit) * layout.scale() / 100f);
 	}
 
 	int renderedWidth() {

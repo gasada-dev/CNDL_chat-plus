@@ -11,7 +11,7 @@ public final class ChatBookmarksClearScreen extends CompatScreen {
 	private final Runnable cleared;
 
 	public ChatBookmarksClearScreen(Screen parent, ChatBookmarkStore store, Runnable cleared) {
-		super(Component.literal("Очистить все закладки?"));
+		super(Component.literal("Удалить все заметки?"));
 		this.parent = parent;
 		this.store = store;
 		this.cleared = cleared;

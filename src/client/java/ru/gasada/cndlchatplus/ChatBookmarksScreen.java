@@ -17,6 +17,8 @@ public final class ChatBookmarksScreen extends CompatScreen {
 	private final Screen parent;
 	private final ChatBookmarkStore store;
 	private String selectedId;
+	private boolean creating;
+	private String draft = "";
 	private int page;
 	private int panelX;
 	private int panelY;
@@ -27,7 +29,7 @@ public final class ChatBookmarksScreen extends CompatScreen {
 	private EditBox textBox;
 
 	public ChatBookmarksScreen(Screen parent, ChatBookmarkStore store) {
-		super(Component.literal("Закладки сообщений"));
+		super(Component.literal("Заметки"));
 		this.parent = parent;
 		this.store = store;
 	}
@@ -39,27 +41,37 @@ public final class ChatBookmarksScreen extends CompatScreen {
 		panelX = (width - panelWidth) / 2;
 		panelY = (height - panelHeight) / 2;
 		List<ChatBookmark> bookmarks = store.snapshot();
-		int pageSize = Math.max(2, Math.min(6, (panelHeight - 178) / 24));
+		boolean narrow = panelWidth < 520;
+		int pageSize = Math.clamp((panelHeight - (narrow ? 162 : 140)) / 24, 1, 6);
+		addRenderableWidget(StyledButton.create(Component.literal("+ Новая заметка"), ignored -> {
+			selectedId = null;
+			creating = true;
+			status = "";
+			rebuild();
+			setFocused(textBox);
+		}).bounds(panelX + 16, panelY + 32, 116, FIELD_HEIGHT).build());
 		page = Pagination.clampPage(page, bookmarks.size(), pageSize);
 		int start = page * pageSize;
 		for (int row = 0; row < pageSize && start + row < bookmarks.size(); row++) {
 			ChatBookmark bookmark = bookmarks.get(start + row);
 			Button button = addRenderableWidget(StyledButton.create(Component.literal(rowLabel(bookmark)), ignored -> {
 				selectedId = bookmark.id();
+				creating = false;
+				status = "";
 				rebuild();
 			}).bounds(panelX + 16, panelY + 58 + row * 24, panelWidth - 32, FIELD_HEIGHT).build());
 			button.active = !bookmark.id().equals(selectedId);
 		}
 
-		boolean narrow = panelWidth < 520;
 		ChatBookmark selected = selected();
-		if (selected != null) {
+		if (creating || selected != null) {
 			int editorY = panelY + panelHeight - (narrow ? 104 : 82);
 			textBox = new StyledEditBox(font, panelX + 16, editorY, panelWidth - 120, FIELD_HEIGHT,
-					Component.literal("Текст закладки"));
+					Component.literal("Текст заметки"));
 			textBox.setMaxLength(ChatBookmarkStore.MAX_TEXT_LENGTH);
-			textBox.setValue(selected.text());
-			textBox.setHint(Component.literal("Текст закладки"));
+			textBox.setValue(creating ? draft : selected.text());
+			if (creating) textBox.setResponder(value -> draft = value);
+			textBox.setHint(Component.literal("Текст заметки"));
 			addRenderableWidget(textBox);
 			addRenderableWidget(StyledButton.create(Component.literal("Сохранить"), ignored -> save())
 					.bounds(panelX + panelWidth - 96, editorY, 80, FIELD_HEIGHT).build());
@@ -105,6 +117,7 @@ public final class ChatBookmarksScreen extends CompatScreen {
 	}
 
 	private static String channelName(String value) {
+		if (ChatBookmarkStore.NOTE.equals(value)) return "Заметка";
 		try {
 			return ChatTab.valueOf(value).displayName();
 		} catch (IllegalArgumentException exception) {
@@ -120,25 +133,36 @@ public final class ChatBookmarksScreen extends CompatScreen {
 	private void delete() {
 		if (selected() == null) return;
 		store.remove(selectedId);
-		status = store.lastSaveSucceeded() ? "Закладка удалена" : "Не удалось сохранить удаление";
+		status = store.lastSaveSucceeded() ? "Заметка удалена" : "Не удалось сохранить удаление";
 		statusError = !store.lastSaveSucceeded();
 		selectedId = null;
 		rebuild();
 	}
 
 	private void save() {
-		ChatBookmark selected = selected();
-		if (selected == null) {
-			status = "Закладка не найдена";
+		String text = textBox.getValue();
+		if (text.isBlank()) {
+			status = "Введите текст заметки";
 			statusError = true;
 			return;
 		}
-		if (!store.updateText(selected.id(), textBox.getValue())) {
-			status = "Текст закладки не может быть пустым";
+		if (creating) {
+			ChatBookmark note = store.addNote(text);
+			if (note == null) {
+				status = "Не удалось создать заметку";
+				statusError = true;
+				return;
+			}
+			creating = false;
+			draft = "";
+			selectedId = note.id();
+			page = 0;
+		} else if (!store.updateText(selectedId, text)) {
+			status = "Не удалось изменить заметку";
 			statusError = true;
 			return;
 		}
-		status = store.lastSaveSucceeded() ? "Закладка сохранена" : "Не удалось сохранить изменения";
+		status = store.lastSaveSucceeded() ? "Заметка сохранена" : "Не удалось сохранить изменения";
 		statusError = !store.lastSaveSucceeded();
 		rebuild();
 	}
@@ -146,7 +170,7 @@ public final class ChatBookmarksScreen extends CompatScreen {
 	private void cleared() {
 		selectedId = null;
 		page = 0;
-		status = store.lastSaveSucceeded() ? "Все закладки удалены" : "Не удалось сохранить очистку";
+		status = store.lastSaveSucceeded() ? "Все заметки удалены" : "Не удалось сохранить очистку";
 		statusError = !store.lastSaveSucceeded();
 	}
 
@@ -169,8 +193,8 @@ public final class ChatBookmarksScreen extends CompatScreen {
 	protected void renderContent(CompatGraphics graphics, int mouseX, int mouseY, float delta) {
 		ScreenChrome.drawPanel(graphics, panelX, panelY, panelWidth, panelHeight);
 		ScreenChrome.drawHeader(graphics, font, title, width / 2, panelY + 12);
-		if (selected() == null && store.snapshot().isEmpty()) {
-			graphics.centeredText(font, "Закладок пока нет", width / 2, panelY + 92, textMuted());
+		if (!creating && selectedId == null && store.snapshot().isEmpty()) {
+			graphics.centeredText(font, "Заметок пока нет", width / 2, panelY + 74, textMuted());
 		}
 		if (!status.isEmpty()) graphics.centeredText(font, status, width / 2,
 				panelY + panelHeight - (panelWidth < 520 ? 68 : 46),

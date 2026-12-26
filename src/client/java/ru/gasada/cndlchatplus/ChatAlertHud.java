@@ -6,6 +6,7 @@ import java.util.function.LongSupplier;
 
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
 import net.minecraft.client.Minecraft;
+import net.minecraft.network.chat.Component;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.resources.Identifier;
@@ -31,13 +32,23 @@ public final class ChatAlertHud {
 	}
 
 	public void handle(ChatAlertDecision decision, String message) {
+		handle(decision, message, false);
+	}
+
+	void handle(ChatAlertDecision decision, String message, boolean channelSound) {
+		if (channelSound || decision.soundEnabled()) pendingSounds++;
 		if (!decision.triggered()) return;
-		if (decision.soundEnabled()) pendingSounds++;
 		if (!decision.hudEnabled()) return;
-		String text = ChatMessageTextSanitizer.stripSyntheticLabels(message).trim();
-		if (text.length() > MAX_TEXT_LENGTH) text = text.substring(0, MAX_TEXT_LENGTH - 3) + "...";
+		String sanitized = ChatMessageTextSanitizer.stripSyntheticLabels(message);
+		String text = sanitized.trim();
+		int start = sanitized.indexOf(text);
+		boolean truncated = text.length() > MAX_TEXT_LENGTH;
+		if (truncated) text = text.substring(0, MAX_TEXT_LENGTH - 3);
+		Component label = ChatHighlight.segments(Component.literal(text),
+				decision.highlights().get(start, start + text.length()));
+		if (truncated) label = label.copy().append("...");
 		List<Notice> updated = new ArrayList<>(notices);
-		updated.add(new Notice(text, clock.getAsLong() + NOTICE_MILLIS));
+		updated.add(new Notice(label, clock.getAsLong() + NOTICE_MILLIS));
 		if (updated.size() > MAX_NOTICES) updated.removeFirst();
 		notices = List.copyOf(updated);
 	}
@@ -58,7 +69,7 @@ public final class ChatAlertHud {
 	}
 
 	List<String> noticeTexts() {
-		return notices.stream().map(Notice::text).toList();
+		return notices.stream().map(notice -> notice.label().getString()).toList();
 	}
 
 	public void resetRuntimeState() {
@@ -77,16 +88,21 @@ public final class ChatAlertHud {
 		int maxWidth = Math.max(40, Math.min(360, graphics.guiWidth() - 10));
 		int y = 8;
 		for (Notice notice : snapshot) {
-			String text = font.plainSubstrByWidth(notice.text(), maxWidth - 12);
-			int width = font.width(text) + 12;
+			var wrapped = font.split(notice.label(), maxWidth - 12);
+			if (wrapped.isEmpty()) continue;
+			var label = wrapped.getFirst();
+			int width = font.width(label) + 12;
 			int x = graphics.guiWidth() - width - 5;
-			graphics.fill(x, y, x + width, y + 18, ThemeTokens.noticeSurface());
-			graphics.outline(x, y, width, 18, ThemeTokens.accent());
-			graphics.text(font, text, x + 6, y + 5, ThemeTokens.text());
+			HudLayout layout = HudLayout.Element.ALERTS.layout();
+			layout.frame(graphics.guiWidth(), graphics.guiHeight(), x, 8, width, snapshot.size() * 21 - 3).push(graphics);
+			graphics.fill(x, y, x + width, y + 18, layout.tint(ThemeTokens.noticeSurface()));
+			graphics.outline(x, y, width, 18, layout.tint(ThemeTokens.accent()));
+			graphics.text(font, label, x + 6, y + 5, layout.tint(ThemeTokens.text()));
+			graphics.popPose();
 			y += 21;
 		}
 	}
 
-	record Notice(String text, long expiresAt) {
+	record Notice(Component label, long expiresAt) {
 	}
 }

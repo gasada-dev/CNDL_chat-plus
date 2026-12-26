@@ -1,6 +1,7 @@
 package ru.gasada.cndlchatplus;
 
 import java.util.ArrayList;
+import java.util.BitSet;
 import java.util.List;
 import java.util.function.BooleanSupplier;
 
@@ -24,19 +25,21 @@ public final class ChatAlertService {
 	}
 
 	public ChatAlertDecision handle(String displayed, ChatTab channel, CompiledParserSettings parsers) {
-		if (!enabled.getAsBoolean() || displayed == null || channel == null) return ChatAlertDecision.none();
+		if (!enabled.getAsBoolean() || rules.isEmpty() || displayed == null || channel == null) return ChatAlertDecision.none();
 		String sanitized = ChatMessageTextSanitizer.stripSyntheticLabels(displayed);
 		String text = senderExtractor.messageBody(sanitized, parsers);
+		int offset = sanitized.lastIndexOf(text);
+		BitSet highlights = new BitSet();
 		List<String> matched = new ArrayList<>();
 		boolean hud = false;
 		boolean sound = false;
 		for (CompiledChatAlertRule rule : rules) {
-			if (!rule.channel().matches(channel) || !rule.matcher().test(text)) continue;
+			if (!rule.channel().matches(channel) || !rule.match(text, offset, highlights)) continue;
 			matched.add(rule.id());
 			hud |= rule.hudEnabled();
 			sound |= rule.soundEnabled();
 		}
 		return matched.isEmpty() ? ChatAlertDecision.none()
-				: new ChatAlertDecision(matched, hud, sound);
+				: new ChatAlertDecision(matched, hud, sound, highlights);
 	}
 }

@@ -6,6 +6,7 @@ import java.nio.file.Path;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.loader.api.FabricLoader;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents;
 import net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents;
 import net.fabricmc.fabric.api.client.message.v1.ClientSendMessageEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
@@ -40,6 +41,7 @@ public final class CndlChatPlusClient implements ClientModInitializer {
 	public static TeleportRequestButton TELEPORT_REQUEST;
 	public static MarriageHud MARRIAGE_HUD;
 	public static ChatAlertService CHAT_ALERTS;
+	static final PrivateDialogs DIALOGS = new PrivateDialogs();
 	public static ChatBookmarkStore CHAT_BOOKMARKS;
 	private ChatVisibilityFilter visibilityFilter;
 	private boolean calculatorRequested;
@@ -124,6 +126,7 @@ public final class CndlChatPlusClient implements ClientModInitializer {
 		resetCoordinator.register(CHAT_TABS::resetRuntimeState);
 		resetCoordinator.register(CHAT_TIMESTAMPS::resetRuntimeState);
 		resetCoordinator.register(CHAT_DUPLICATES::reset);
+		resetCoordinator.register(() -> ChatHighlight.mark(null, ChatAlertDecision.none()));
 
 		KeyMapping.Category category = KeyMapping.Category.register(
 				Identifier.fromNamespaceAndPath(MOD_ID, "main"));
@@ -132,7 +135,9 @@ public final class CndlChatPlusClient implements ClientModInitializer {
 				PlatformInput.keyType(),
 				PlatformInput.nativeF8(),
 				category));
+		ClientLifecycleEvents.CLIENT_STOPPING.register(minecraft -> DIALOGS.disconnect());
 		ClientTickEvents.END_CLIENT_TICK.register(minecraft -> {
+			DIALOGS.tick();
 			// Чат закрывается после обработки команды.
 			if (calculatorRequested) {
 				calculatorRequested = false;
@@ -195,6 +200,7 @@ public final class CndlChatPlusClient implements ClientModInitializer {
 			VanillaBoxConnectionGate.State connection = activateConnection(CONNECTION_GATE,
 					VANILLA_BOX_RUNTIME, persisted, server == null ? null : server.ip);
 			if (!connection.active()) {
+				DIALOGS.disconnect();
 				PlatformBridgeNetworking.disconnected();
 				chatMessageStore.clear();
 				chatAlertHud.resetRuntimeState();
@@ -205,11 +211,13 @@ public final class CndlChatPlusClient implements ClientModInitializer {
 			}
 			chatAlertHud.resetRuntimeState();
 			connectBookmarks(connection.normalizedAddress());
+			DIALOGS.connect(configDirectory.resolve("cndl-chat-plus-messenger"), connection.normalizedAddress());
 			restoreChatHistory(chatMessageStore, chatHistoryStore, chatHistoryCodec,
 					connection.normalizedAddress(), minecraft);
 			PlatformBridgeNetworking.connected();
 		});
 		ClientPlayConnectionEvents.DISCONNECT.register((handler, minecraft) -> {
+			DIALOGS.disconnect();
 			VanillaBoxConnectionGate.State connection = CONNECTION_GATE.state();
 			PlatformBridgeNetworking.disconnected();
 			if (connection.active()) {
@@ -269,9 +277,14 @@ public final class CndlChatPlusClient implements ClientModInitializer {
 
 	private static void triggerAlert(ChatAlertHud hud, Component message, boolean fromGame) {
 		String text = message.getString();
-		ChatAlertDecision decision = CHAT_ALERTS.handle(text, CHAT_TABS.classify(text, fromGame),
-				VANILLA_BOX_RUNTIME.activeSnapshot().map(VanillaBoxSnapshot::compiledParsers).orElse(null));
-		hud.handle(decision, text);
+		ChatTab tab = CHAT_TABS.classify(text, fromGame);
+		VanillaBoxSnapshot snapshot = VANILLA_BOX_RUNTIME.activeSnapshot().orElse(null);
+		if (snapshot == null) return;
+		String own = Minecraft.getInstance().getUser().getName();
+		ChatAlertDecision decision = CHAT_ALERTS.handle(text, tab, snapshot.compiledParsers());
+		ChatHighlight.mark(message, decision);
+		hud.handle(decision, text, ChatTabSource.notifyChannel(CONFIG, tab, text, own, snapshot));
+		if (tab == ChatTab.PRIVATE) DIALOGS.record(text, own, System.currentTimeMillis(), false);
 	}
 
 	private static boolean allowIncoming(ChatMessageStore store, ChatHistoryCodec codec,
@@ -322,12 +335,20 @@ public final class CndlChatPlusClient implements ClientModInitializer {
 		}
 		String key = ChatHistoryStore.fileKey(address);
 		List<ChatHistoryEntry> entries = historyStore.load(key);
-		if (entries.size() > CONFIG.chatHistoryLimit) {
-			entries = entries.subList(entries.size() - CONFIG.chatHistoryLimit, entries.size());
-		}
-		for (ChatHistoryEntry entry : entries) {
+		int firstVisible = Math.max(0, entries.size() - CONFIG.chatHistoryLimit);
+		for (int index = 0; index < entries.size(); index++) {
+			ChatHistoryEntry entry = entries.get(index);
+			if (index < firstVisible && entry.tab() != null && entry.tab() != ChatTab.PRIVATE) continue;
 			Component component = codec.fromJson(entry.json());
 			if (component != null) {
+				String text = component.getString();
+				ChatTab tab = entry.tab() == null ? CHAT_TABS.classify(text, false) : entry.tab();
+				if (tab == ChatTab.PRIVATE) {
+					DIALOGS.record(text, minecraft.getUser().getName(), entry.timestamp(), true);
+				}
+				if (index < firstVisible) continue;
+				component = ChatHighlight.style(component, CHAT_ALERTS.handle(text, tab, VANILLA_BOX_RUNTIME.activeSnapshot()
+						.map(VanillaBoxSnapshot::compiledParsers).orElse(null)));
 				Component stamped = CHAT_TIMESTAMPS.restored(component, entry.timestamp());
 				CHAT_TABS.mapRestoredSource(stamped, entry.tab() == ChatTab.SYSTEM);
 				ChatAccess.addMessage(ChatAccess.chat(minecraft), stamped);

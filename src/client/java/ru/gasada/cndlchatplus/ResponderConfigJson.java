@@ -15,6 +15,16 @@ final class ResponderConfigJson {
 		JsonElement root = JsonParser.parseString(serialized);
 		if (!root.isJsonObject()) return gson.fromJson(root, ResponderConfig.class);
 		JsonObject compatible = root.getAsJsonObject().deepCopy();
+		JsonElement legacy = compatible.remove("playerMemos");
+		if (!compatible.has("pinnedDialogs") && legacy != null && legacy.isJsonObject()) {
+			var pins = new com.google.gson.JsonArray();
+			legacy.getAsJsonObject().entrySet().forEach(entry -> {
+				if (!entry.getValue().isJsonObject()) return;
+				JsonElement flag = entry.getValue().getAsJsonObject().get("pinned");
+				if (flag != null && flag.isJsonPrimitive() && flag.getAsBoolean()) pins.add(entry.getKey());
+			});
+			compatible.add("pinnedDialogs", pins);
+		}
 		JsonElement enabled = compatible.remove("chatAlertsEnabled");
 		JsonElement rules = compatible.remove("chatAlertRules");
 		JsonElement customTabs = compatible.remove("customChatTabs");

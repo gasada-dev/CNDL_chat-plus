@@ -2,6 +2,8 @@ package ru.gasada.cndlchatplus;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.Set;
 import java.util.List;
 import java.util.Map;
 
@@ -66,6 +68,10 @@ public final class ResponderConfig {
 	public Boolean chatContextMenuEnabled = true;
 	public Boolean chatDuplicateCollapseEnabled = true;
 	public boolean whitenBlackNames = true;
+	public boolean clanChatSound;
+	public boolean voiceChatSound;
+	Set<String> pinnedDialogs = new LinkedHashSet<>();
+	Map<String, HudLayout> hudLayouts = new LinkedHashMap<>();
 	public Boolean chatAlertsEnabled = true;
 	public List<ChatAlertRule> chatAlertRules = new ArrayList<>();
 	public List<ChatBind> chatBinds = new ArrayList<>(List.of(
@@ -101,12 +107,20 @@ public final class ResponderConfig {
 		chatContextMenuEnabled = source.chatContextMenuEnabled;
 		chatDuplicateCollapseEnabled = source.chatDuplicateCollapseEnabled;
 		whitenBlackNames = source.whitenBlackNames;
+		clanChatSound = source.clanChatSound;
+		voiceChatSound = source.voiceChatSound;
+		pinnedDialogs = new LinkedHashSet<>(source.pinnedDialogs);
+		hudLayouts = new LinkedHashMap<>(source.hudLayouts);
 		chatAlertsEnabled = source.chatAlertsEnabled;
 		chatAlertRules = source.chatAlertRules.stream().map(ChatAlertRule::copy).toList();
 		chatBinds = source.chatBinds.stream().map(ChatBind::copy).toList();
 	}
 
 	public void sanitize() {
+		if (pinnedDialogs == null) pinnedDialogs = new LinkedHashSet<>();
+		if (hudLayouts == null) hudLayouts = new LinkedHashMap<>();
+		pinnedDialogs.removeIf(java.util.Objects::isNull);
+		hudLayouts.values().removeIf(java.util.Objects::isNull);
 		if (discordChatEnabled == null) {
 			discordChatEnabled = true;
 		}

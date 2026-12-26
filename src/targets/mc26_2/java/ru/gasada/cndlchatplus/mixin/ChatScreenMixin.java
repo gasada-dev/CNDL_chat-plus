@@ -73,7 +73,7 @@ public abstract class ChatScreenMixin {
 		if (!CndlChatPlusClient.CONNECTION_GATE.active()) return;
 		Screen screen = (Screen) (Object) this;
 		if (event.button() == InputConstants.MOUSE_BUTTON_LEFT && CndlChatPlusClient.TELEPORT_REQUEST != null
-				&& CndlChatPlusClient.TELEPORT_REQUEST.click(event.x(), event.y(), screen.width,
+				&& CndlChatPlusClient.TELEPORT_REQUEST.click(event.x(), event.y(), screen.width, screen.height,
 						Minecraft.getInstance().font)) {
 			cir.setReturnValue(true);
 			return;

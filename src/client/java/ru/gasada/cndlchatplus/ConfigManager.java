@@ -18,7 +18,7 @@ public final class ConfigManager {
 	private static final Gson GSON = new GsonBuilder().setPrettyPrinting().serializeNulls().create();
 	private static final java.util.List<String> GLOBAL_FIELDS = java.util.List.of(
 			"discordChatEnabled", "friendHudEnabled", "friendSoundEnabled", "clanLookupEnabled", "teleportRequestSoundEnabled",
-			"marriageGuiEnabled", "friendHudLimit",
+			"marriageGuiEnabled", "friendHudLimit", "clanChatSound", "voiceChatSound", "pinnedDialogs", "hudLayouts",
 			"chatHistoryEnabled", "chatHistoryPersist", "chatHistoryLimit", "chatTabsEnabled", "chatTabTextSize",
 			"chatTabTextScalePercent", "customChatTabs",
 			"hiddenBuiltInTabs",
@@ -113,6 +113,7 @@ public final class ConfigManager {
 			return false;
 		}
 		JsonObject source = GSON.toJsonTree(config).getAsJsonObject();
+		persisted.remove("playerMemos");
 		for (String field : GLOBAL_FIELDS) {
 			JsonElement value = source.get(field);
 			if (value == null) persisted.remove(field);

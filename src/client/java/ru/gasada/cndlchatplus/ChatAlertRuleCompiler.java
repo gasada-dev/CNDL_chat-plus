@@ -2,13 +2,13 @@ package ru.gasada.cndlchatplus;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.function.Predicate;
+import java.util.Arrays;
+import java.util.stream.Collectors;
 import java.util.regex.Pattern;
 import java.util.regex.PatternSyntaxException;
 
 public final class ChatAlertRuleCompiler {
 	private static final int REGEX_FLAGS = Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE | Pattern.DOTALL;
-	private final WildcardMatcher wildcardMatcher = new WildcardMatcher();
 
 	public List<CompiledChatAlertRule> compile(List<ChatAlertRule> rules) {
 		if (rules == null || rules.isEmpty()) return List.of();
@@ -18,7 +18,8 @@ public final class ChatAlertRuleCompiler {
 			try {
 				ChatAlertRule rule = source.copy();
 				compiled.add(new CompiledChatAlertRule(rule.id, rule.channel,
-						rule.hudEnabled, rule.soundEnabled, matcher(rule.matchType, rule.pattern)));
+						rule.hudEnabled, rule.soundEnabled, matcher(rule.matchType, rule.pattern),
+						rule.matchType == ChatAlertMatchType.WILDCARD));
 			} catch (PatternSyntaxException exception) {
 				CndlChatPlusClient.LOGGER.warn("Alert-правило {} пропущено: некорректный regex", source.id);
 			}
@@ -41,14 +42,15 @@ public final class ChatAlertRuleCompiler {
 		return null;
 	}
 
-	private Predicate<String> matcher(ChatAlertMatchType type, String source) {
-		return switch (type) {
-			case TEXT -> {
-				String normalized = ChatTextNormalizer.normalizeForMatching(source);
-				yield text -> ChatTextNormalizer.normalizeForMatching(text).contains(normalized);
-			}
-			case WILDCARD -> wildcardMatcher.compile(source, WildcardMatchMode.CONTAINS_MATCH)::matches;
-			case REGEX -> Pattern.compile(source, REGEX_FLAGS).asPredicate();
+	private Pattern matcher(ChatAlertMatchType type, String source) {
+		String regex = switch (type) {
+			case TEXT -> Arrays.stream(ChatTextNormalizer.normalizeForMatching(source).split(" "))
+					.map(Pattern::quote).collect(Collectors.joining("\\s+"));
+			case WILDCARD -> Arrays.stream(source.trim().split("\\*"))
+					.filter(part -> !part.isEmpty()).map(part -> "(" + Pattern.quote(part) + ")")
+					.collect(Collectors.joining(".*?"));
+			case REGEX -> source;
 		};
+		return Pattern.compile(regex, REGEX_FLAGS);
 	}
 }

@@ -25,6 +25,7 @@ import com.google.gson.reflect.TypeToken;
 import com.google.gson.stream.JsonReader;
 
 public final class ChatBookmarkStore {
+	static final String NOTE = "NOTE";
 	public static final int MAX_TEXT_LENGTH = 8_192;
 	public static final int MAX_SENDER_LENGTH = 64;
 	private static final int MAX_ID_LENGTH = 128;
@@ -92,10 +93,19 @@ public final class ChatBookmarkStore {
 	}
 
 	public ChatBookmark add(ChatTab channel, String sender, String text) {
-		String canonical = sanitizeText(text);
+		return insert(sanitizeChannel(channel == null ? null : channel.name()), sanitizeSender(sender), text);
+	}
+
+	ChatBookmark addNote(String text) {
+		if (serverKey == null) return null;
+		return insert(NOTE, null, text);
+	}
+
+	private ChatBookmark insert(String channel, String sender, String text) {
+		String canonical = sanitizeText(text, channel);
 		if (canonical.isBlank()) return null;
 		ChatBookmark bookmark = new ChatBookmark(UUID.randomUUID().toString(), clock.getAsLong(), null,
-				sanitizeChannel(channel == null ? null : channel.name()), sanitizeSender(sender), canonical);
+				channel, sender, canonical);
 		bookmarks.addFirst(bookmark);
 		saveAfterMutation();
 		return bookmark;
@@ -108,11 +118,12 @@ public final class ChatBookmarkStore {
 	}
 
 	public boolean updateText(String id, String text) {
-		String canonical = sanitizeText(text);
-		if (id == null || canonical.isBlank()) return false;
+		if (id == null) return false;
 		for (int index = 0; index < bookmarks.size(); index++) {
 			ChatBookmark bookmark = bookmarks.get(index);
 			if (!id.equals(bookmark.id())) continue;
+			String canonical = sanitizeText(text, bookmark.channel());
+			if (canonical.isBlank()) return false;
 			bookmarks.set(index, new ChatBookmark(bookmark.id(), bookmark.savedAtMillis(),
 					bookmark.messageTimestampMillis(), bookmark.channel(), bookmark.sender(), canonical));
 			saveAfterMutation();
@@ -143,7 +154,7 @@ public final class ChatBookmarkStore {
 		dirty = true;
 		lastSaveSucceeded = serverKey == null || save();
 		if (!lastSaveSucceeded) {
-			CndlChatPlusClient.LOGGER.warn("Закладки текущего сервера не сохранены");
+			CndlChatPlusClient.LOGGER.warn("Заметки текущего сервера не сохранены");
 		}
 	}
 
@@ -175,7 +186,7 @@ public final class ChatBookmarkStore {
 					} catch (RuntimeException error) {
 						preserveBeforeSave = true;
 						if (!malformedEntryLogged) {
-							CndlChatPlusClient.LOGGER.warn("Повреждённая запись закладок {} пропущена",
+							CndlChatPlusClient.LOGGER.warn("Повреждённая запись заметок {} пропущена",
 									path.getFileName());
 							malformedEntryLogged = true;
 						}
@@ -186,7 +197,7 @@ public final class ChatBookmarkStore {
 			return valid;
 		} catch (Exception exception) {
 			preserveBeforeSave = true;
-			CndlChatPlusClient.LOGGER.warn("Не удалось прочитать закладки {}: {}",
+			CndlChatPlusClient.LOGGER.warn("Не удалось прочитать заметки {}: {}",
 					path.getFileName(), exception.toString());
 			return List.of();
 		}
@@ -217,7 +228,7 @@ public final class ChatBookmarkStore {
 			} catch (IOException cleanupError) {
 				exception.addSuppressed(cleanupError);
 			}
-			CndlChatPlusClient.LOGGER.error("Не удалось сохранить закладки {}", path.getFileName(), exception);
+			CndlChatPlusClient.LOGGER.error("Не удалось сохранить заметки {}", path.getFileName(), exception);
 			return false;
 		}
 	}
@@ -237,7 +248,7 @@ public final class ChatBookmarkStore {
 				|| bookmark.savedAtMillis() <= 0 || bookmark.text() == null || bookmark.text().isBlank()) {
 			return null;
 		}
-		String text = sanitizeText(bookmark.text());
+		String text = sanitizeText(bookmark.text(), bookmark.channel());
 		if (text.isBlank()) return null;
 		Long messageTimestamp = bookmark.messageTimestampMillis() != null
 				&& bookmark.messageTimestampMillis() > 0 ? bookmark.messageTimestampMillis() : null;
@@ -246,6 +257,7 @@ public final class ChatBookmarkStore {
 	}
 
 	private static String sanitizeChannel(String channel) {
+		if (NOTE.equals(channel)) return NOTE;
 		try {
 			ChatTab tab = ChatTab.valueOf(channel == null ? "" : channel);
 			return tab == ChatTab.ALL ? ChatTab.SYSTEM.name() : tab.name();
@@ -260,8 +272,9 @@ public final class ChatBookmarkStore {
 		return trimmed.length() <= MAX_SENDER_LENGTH ? trimmed : trimmed.substring(0, MAX_SENDER_LENGTH);
 	}
 
-	private static String sanitizeText(String text) {
-		String value = ChatMessageTextSanitizer.stripSyntheticLabels(text == null ? "" : text).trim();
+	private static String sanitizeText(String text, String channel) {
+		if (text == null) return "";
+		String value = (NOTE.equals(channel) ? text : ChatMessageTextSanitizer.stripSyntheticLabels(text)).trim();
 		return value.length() <= MAX_TEXT_LENGTH ? value : value.substring(0, MAX_TEXT_LENGTH);
 	}
 

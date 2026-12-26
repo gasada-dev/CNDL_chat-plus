@@ -88,6 +88,31 @@ final class ConfigManagerTest {
 	}
 
 	@Test
+	void pinnedDialogsSoundAndHudRoundTripWithoutChangingVanillaBox() throws Exception {
+		Path main = directory.resolve("cndl-chat-plus.json");
+		assertTrue(new VanillaBoxConfigStore(directory).save(persistedVanilla()).success());
+		Path template = directory.resolve("server-templates/vanilla-box.json");
+		byte[] before = Files.readAllBytes(template);
+		Files.writeString(main, """
+				{"storageVersion":1,"playerMemos":{"one/bob":{"pinned":true},"one/other":{"pinned":false}}}
+				""");
+		var config = ConfigManager.load(main).config();
+		assertFalse(config.clanChatSound);
+		assertFalse(config.voiceChatSound);
+		config.clanChatSound = true;
+		assertEquals(java.util.Set.of("one/bob"), config.pinnedDialogs);
+		config.hudLayouts.put("ALERTS", new HudLayout(40, 52, 120, 80));
+		assertTrue(ConfigManager.saveGlobalSettings(config, main));
+		var loaded = ConfigManager.load(main).config();
+		assertTrue(loaded.clanChatSound);
+		assertFalse(loaded.voiceChatSound);
+		assertEquals(config.pinnedDialogs, loaded.pinnedDialogs);
+		assertFalse(JsonParser.parseString(Files.readString(main)).getAsJsonObject().has("playerMemos"));
+		assertEquals(config.hudLayouts, loaded.hudLayouts);
+		assertArrayEquals(before, Files.readAllBytes(template));
+	}
+
+	@Test
 	void friendHudLimitMissingNullAndRangeLoadAndRoundTripThroughGlobalSave() throws Exception {
 		Path main = directory.resolve("cndl-chat-plus.json");
 		assertTrue(new VanillaBoxConfigStore(directory).save(persistedVanilla()).success());

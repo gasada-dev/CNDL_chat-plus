@@ -159,7 +159,7 @@ public final class ChatAlertsScreen extends CompatScreen {
 		if (rule.hudEnabled && rule.soundEnabled) return "HUD + звук";
 		if (rule.hudEnabled) return "HUD";
 		if (rule.soundEnabled) return "звук";
-		return "без уведомления";
+		return "только выделение";
 	}
 
 	private void rebuild() {

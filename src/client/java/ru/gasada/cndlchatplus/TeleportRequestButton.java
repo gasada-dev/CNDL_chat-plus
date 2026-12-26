@@ -107,12 +107,14 @@ public final class TeleportRequestButton {
 		playPendingSound();
 	}
 
-	public boolean click(double mouseX, double mouseY, int screenWidth, Font font) {
+	public boolean click(double mouseX, double mouseY, int screenWidth, int screenHeight, Font font) {
 		if (!CndlChatPlusClient.CONNECTION_GATE.active()) return false;
 		List<PendingRequest> visible = visibleRequests();
 		for (int row = 0; row < visible.size(); row++) {
 			PendingRequest request = visible.get(row);
-			if (bounds(screenWidth, font, request.requester(), row).contains(mouseX, mouseY)) {
+			Bounds bounds = bounds(screenWidth, font, request.requester(), row);
+			HudLayout.Frame frame = frame(screenWidth, screenHeight, bounds, visible.size());
+			if (bounds.contains(frame.localX(mouseX), frame.localY(mouseY))) {
 				accept(request.requester());
 				return true;
 			}
@@ -177,11 +179,14 @@ public final class TeleportRequestButton {
 		for (int row = 0; row < visible.size(); row++) {
 			PendingRequest request = visible.get(row);
 			Bounds bounds = bounds(graphics.guiWidth(), minecraft.font, request.requester(), row);
+			HudLayout layout = HudLayout.Element.TELEPORT.layout();
+			frame(graphics.guiWidth(), graphics.guiHeight(), bounds, visible.size()).push(graphics);
 			graphics.fill(bounds.x(), bounds.y(), bounds.x() + bounds.width(), bounds.y() + HEIGHT,
-					ThemeTokens.surfaceSecondary());
-			graphics.outline(bounds.x(), bounds.y(), bounds.width(), HEIGHT, ThemeTokens.success());
+					layout.tint(ThemeTokens.surfaceSecondary()));
+			graphics.outline(bounds.x(), bounds.y(), bounds.width(), HEIGHT, layout.tint(ThemeTokens.success()));
 			graphics.centeredText(minecraft.font, label(request), bounds.x() + bounds.width() / 2,
-					bounds.y() + 6, ThemeTokens.text());
+					bounds.y() + 6, layout.tint(ThemeTokens.text()));
+			graphics.popPose();
 		}
 	}
 
@@ -200,6 +205,11 @@ public final class TeleportRequestButton {
 	private String label(PendingRequest request) {
 		long seconds = Math.max(1L, (request.expiresAt() - clock.getAsLong() + 999L) / 1_000L);
 		return "Принять ТП от " + request.requester() + " (" + seconds + ")";
+	}
+
+	private static HudLayout.Frame frame(int width, int height, Bounds bounds, int count) {
+		return HudLayout.Element.TELEPORT.layout().frame(width, height, bounds.x(), 8, bounds.width(),
+				count * (HEIGHT + 4) - 4);
 	}
 
 	private static Bounds bounds(int screenWidth, Font font, String requester, int row) {

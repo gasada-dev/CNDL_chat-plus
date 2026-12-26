@@ -25,6 +25,19 @@ final class ChatAlertServiceTest {
 	}
 
 	@Test
+	void highlightsRepeatedMatchesAndOnlyExplicitWildcardParts() {
+		var alerts = service(List.of(
+				rule("phrase", ChatAlertMatchType.TEXT, "куплю алмазы", ChatAlertChannel.ANY, 0),
+				rule("wild", ChatAlertMatchType.WILDCARD, "*есть*руда*", ChatAlertChannel.ANY, 0),
+				rule("digits", ChatAlertMatchType.REGEX, "[0-9]+", ChatAlertChannel.ANY, 0)));
+		String text = "куплю   Алмазы, есть ли руда? 15 и 20";
+		var bits = alerts.handle(text, ChatTab.LOCAL).highlights();
+		var result = new StringBuilder();
+		bits.stream().forEach(i -> result.append(text.charAt(i)));
+		assertEquals("куплю   Алмазыестьруда1520", result.toString());
+	}
+
+	@Test
 	void invalidRegexIsOmitted() {
 		ChatAlertRule invalid = rule("invalid", ChatAlertMatchType.REGEX, "[", ChatAlertChannel.ANY, 0);
 		assertTrue(new ChatAlertRuleCompiler().compile(List.of(invalid)).isEmpty());

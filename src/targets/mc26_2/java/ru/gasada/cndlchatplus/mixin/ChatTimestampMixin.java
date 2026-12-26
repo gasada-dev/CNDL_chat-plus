@@ -14,6 +14,7 @@ import net.minecraft.client.gui.components.ChatComponent;
 import net.minecraft.client.multiplayer.chat.GuiMessage;
 import net.minecraft.network.chat.Component;
 import ru.gasada.cndlchatplus.ChatDuplicateCollapser;
+import ru.gasada.cndlchatplus.ChatHighlight;
 import ru.gasada.cndlchatplus.ChatTabController;
 import ru.gasada.cndlchatplus.ChatTimestamps;
 import ru.gasada.cndlchatplus.CndlChatPlusClient;
@@ -31,6 +32,7 @@ public abstract class ChatTimestampMixin {
 		if (!CndlChatPlusClient.CONNECTION_GATE.active()) return message;
 		Component fixed = CndlChatPlusClient.CONFIG != null && CndlChatPlusClient.CONFIG.whitenBlackNames
 				? NicknameColorFix.whitenBlack(message) : message;
+		fixed = ChatHighlight.apply(message, fixed);
 		ChatTimestamps timestamps = CndlChatPlusClient.CHAT_TIMESTAMPS;
 		Component displayed = DiscordMarkerDisplay.compact(timestamps == null ? fixed : timestamps.apply(fixed));
 		ChatTabController tabs = CndlChatPlusClient.CHAT_TABS;

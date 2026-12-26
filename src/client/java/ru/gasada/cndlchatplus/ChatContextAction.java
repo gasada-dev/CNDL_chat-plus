@@ -2,7 +2,7 @@ package ru.gasada.cndlchatplus;
 
 public enum ChatContextAction {
 	COPY_MESSAGE("Копировать сообщение"),
-	BOOKMARK("Сохранить в закладки"),
+	BOOKMARK("Сохранить в заметки"),
 	COPY_NICK("Копировать ник"),
 	PRIVATE_MESSAGE("Написать ЛС"),
 	ADD_FRIEND("Добавить в друзья"),

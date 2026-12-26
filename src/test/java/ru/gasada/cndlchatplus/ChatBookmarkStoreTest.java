@@ -38,6 +38,31 @@ final class ChatBookmarkStoreTest {
 	}
 
 	@Test
+	void manualNotesSurviveRestartAlongsideChatUntilExplicitRemoval() {
+		ChatBookmarkStore store = store();
+		store.connect("one", "one");
+		ChatBookmark saved = store.add(ChatTab.LOCAL, "Alex", "из чата");
+		assertNull(store.addNote("   "));
+		clock.incrementAndGet();
+		ChatBookmark note = store.addNote("[Alex head] мой текст");
+		assertEquals("[Alex head] мой текст", note.text());
+		store.disconnect();
+
+		clock.addAndGet(100L * 365 * 86_400_000);
+		ChatBookmarkStore reopened = store();
+		reopened.connect("two", "two");
+		assertTrue(reopened.snapshot().isEmpty());
+		reopened.connect("one", "one");
+		assertEquals(List.of(note, saved), reopened.snapshot());
+		assertTrue(reopened.updateText(note.id(), "[Alex head] правка"));
+		reopened.connect("one", "one");
+		assertEquals("[Alex head] правка", reopened.snapshot().getFirst().text());
+		assertTrue(reopened.remove(note.id()));
+		reopened.connect("one", "one");
+		assertEquals(List.of(saved), reopened.snapshot());
+	}
+
+	@Test
 	void persistsPerServerAndCleansTemporaryFile() {
 		ChatBookmarkStore store = store();
 		store.connect("one", "one.example:25565");

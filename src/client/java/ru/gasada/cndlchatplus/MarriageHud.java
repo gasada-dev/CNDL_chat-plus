@@ -61,7 +61,9 @@ public final class MarriageHud {
 		int contentWidth = Math.max(font.width(TITLE), font.width(status.line(snapshot.partner())));
 		Bounds bounds = bounds(screenWidth, screenHeight, contentWidth, friendsHud.occupiedHeight(),
 				friendsHud.renderedWidth());
-		if (!bounds.contains(mouseX, mouseY)) return false;
+		HudLayout.Frame frame = HudLayout.Element.MARRIAGE.layout().frame(screenWidth, screenHeight,
+				bounds.x(), bounds.y(), bounds.width(), bounds.height());
+		if (!bounds.contains(frame.localX(mouseX), frame.localY(mouseY))) return false;
 		ClientUi.setScreen(minecraft, new MarriageMenuScreen(snapshot.context()));
 		return true;
 	}
@@ -84,15 +86,18 @@ public final class MarriageHud {
 		int contentWidth = Math.max(font.width(TITLE), font.width(status.line(snapshot.partner())));
 		Bounds bounds = bounds(graphics.guiWidth(), graphics.guiHeight(), contentWidth,
 				friendsHud.occupiedHeight(), friendsHud.renderedWidth());
+		HudLayout layout = HudLayout.Element.MARRIAGE.layout();
+		layout.frame(graphics.guiWidth(), graphics.guiHeight(), bounds.x(), bounds.y(), bounds.width(), bounds.height()).push(graphics);
 		graphics.fill(bounds.x(), bounds.y(), bounds.x() + bounds.width(), bounds.y() + bounds.height(),
-				ThemeTokens.marriageSurface());
-		graphics.outline(bounds.x(), bounds.y(), bounds.width(), bounds.height(), ThemeTokens.marriageBorder());
-		graphics.text(font, TITLE, bounds.x() + 6, bounds.y() + 4, ThemeTokens.marriageAccent());
-		graphics.text(font, snapshot.partner(), bounds.x() + 6, bounds.y() + 15, ThemeTokens.marriageText());
+				layout.tint(ThemeTokens.marriageSurface()));
+		graphics.outline(bounds.x(), bounds.y(), bounds.width(), bounds.height(), layout.tint(ThemeTokens.marriageBorder()));
+		graphics.text(font, TITLE, bounds.x() + 6, bounds.y() + 4, layout.tint(ThemeTokens.marriageAccent()));
+		graphics.text(font, snapshot.partner(), bounds.x() + 6, bounds.y() + 15, layout.tint(ThemeTokens.marriageText()));
 		if (!status.text().isEmpty()) {
 			graphics.text(font, status.text(), bounds.x() + 10 + font.width(snapshot.partner()),
-					bounds.y() + 15, status.color());
+					bounds.y() + 15, layout.tint(status.color()));
 		}
+		graphics.popPose();
 	}
 
 	static PartnerStatus partnerStatus(String partner, Set<String> onlinePlayers) {
