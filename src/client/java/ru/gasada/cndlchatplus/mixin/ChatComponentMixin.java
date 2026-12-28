@@ -1,6 +1,9 @@
 package ru.gasada.cndlchatplus.mixin;
 
 import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Shadow;
+import org.spongepowered.asm.mixin.Unique;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.gen.Invoker;
 import org.spongepowered.asm.mixin.injection.Constant;
 import org.spongepowered.asm.mixin.injection.At;
@@ -16,6 +19,32 @@ import ru.gasada.cndlchatplus.ThemeTokens;
 
 @Mixin(ChatComponent.class)
 public abstract class ChatComponentMixin implements ChatTabFilterAccess {
+	@Shadow private int chatScrollbarPos;
+	@Shadow private boolean newMessageSinceScroll;
+	@Unique private boolean gasada$pending;
+
+	// Vanilla still records incoming messages in allMessages. Rebuild the display only once at the bottom.
+	@Override
+	public boolean gasada$deferDisplay() {
+		if (chatScrollbarPos <= 0 || !CndlChatPlusClient.CONNECTION_GATE.active()) return false;
+		gasada$pending = true;
+		newMessageSinceScroll = true;
+		return true;
+	}
+
+	@Inject(method = {"scrollChat", "resetChatScroll"}, at = @At("TAIL"))
+	private void gasada$resumeChat(CallbackInfo ci) {
+		if (chatScrollbarPos == 0 && gasada$pending) gasada$invokeRefreshTrimmed();
+	}
+
+	@Inject(method = {"refreshTrimmedMessages", "clearMessages"}, at = @At("HEAD"))
+	private void gasada$resetFrozenDisplay(CallbackInfo ci) {
+		if (!gasada$pending && !CndlChatPlusClient.CONNECTION_GATE.active()) return;
+		gasada$pending = false;
+		chatScrollbarPos = 0;
+		newMessageSinceScroll = false;
+	}
+
 	// ponytail: require=0 — если Mojang сменит константу 100 в этих методах,
 	// лимит молча останется vanilla вместо падения игры; проверка — docs/MANUAL_TESTS.md
 	@ModifyConstant(method = {"addMessageToQueue", "addMessageToDisplayQueue"},

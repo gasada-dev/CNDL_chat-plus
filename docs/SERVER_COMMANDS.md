@@ -15,6 +15,7 @@
 | `/pay <player> <amount>` | `ServerCommandService.pay` | `{player}`, `{amount}` |
 | `/call <player>` | `ServerCommandService.call` | `{player}` |
 | `/mail send <player> <message>` | `ServerCommandService.mail` | `{player}`, `{message}` |
+| `/mail read`, `/mail clear` | `ServerCommandService.readMail`, `clearMail` | Только при стандартном шаблоне `mail send {player} {message}` в активном снимке. Очистка требует подтверждения в окне почты. |
 | `/tpaccept` | `ServerCommandService.acceptTeleport` | Нет |
 | `/tpaccept <player>` | адресный overload `ServerCommandService.acceptTeleport` для карточек/автоприёма | Ник валидируется и добавляется к существующей команде без изменения JSON template |
 | `/ps add <player>` и `/ps remove <player>` | protection actions | `{player}` |

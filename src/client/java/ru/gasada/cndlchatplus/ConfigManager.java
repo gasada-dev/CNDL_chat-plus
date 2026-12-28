@@ -22,6 +22,7 @@ public final class ConfigManager {
 			"chatHistoryEnabled", "chatHistoryPersist", "chatHistoryLimit", "chatTabsEnabled", "chatTabTextSize",
 			"chatTabTextScalePercent", "customChatTabs",
 			"hiddenBuiltInTabs",
+			"chatTabOrder",
 			"chatTimestampsEnabled", "chatTimestampColor", "chatSearchEnabled", "chatContextMenuEnabled",
 			"chatDuplicateCollapseEnabled", "whitenBlackNames", "chatAlertsEnabled", "chatAlertRules",
 			"chatBinds");

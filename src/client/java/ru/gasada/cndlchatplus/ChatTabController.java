@@ -196,6 +196,7 @@ public final class ChatTabController {
 			nextDefinitions.add(definition);
 			nextCustom.add(definition);
 		}
+		nextDefinitions.sort(java.util.Comparator.comparingInt(tab -> source.chatTabOrder.indexOf(orderKey(tab))));
 		definitions = List.copyOf(nextDefinitions);
 		customTabs = List.copyOf(nextCustom);
 		customUnread.keySet().removeIf(id -> customTabs.stream()
@@ -206,6 +207,17 @@ public final class ChatTabController {
 			active = ChatTab.ALL;
 			activeCustomId = null;
 		}
+	}
+
+	private static String orderKey(ChatTabDefinition tab) {
+		return tab.custom() ? "custom:" + tab.id() : tab.id();
+	}
+
+	List<String> movedOrder(ResponderConfig config, ChatTabDefinition from, ChatTabDefinition to) {
+		var order = ChatTabConfigSanitizer.order(config.chatTabOrder, config.customChatTabs);
+		int target = order.indexOf(orderKey(to));
+		if (target >= 0 && order.remove(orderKey(from))) order.add(target, orderKey(from));
+		return order;
 	}
 
 	public void refresh(Minecraft minecraft) {

@@ -3,51 +3,31 @@ package ru.gasada.cndlchatplus;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullAndEmptySource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 final class DiscordNameValidatorTest {
-	@Test
-	void acceptsCurrentUiCharacterSetIncludingUnicode() {
-		assertTrue(DiscordNameValidator.validate("Игрок_玩家42").valid());
-	}
-
-	@Test
-	void trimsBeforeValidationWithoutChangingCase() {
-		String value = "  ÄName  ";
+	@ParameterizedTest
+	@ValueSource(strings = {"Игрок_玩家42", "  ÄName  "})
+	void acceptsUnicodeAndTrimsSurroundingSpaces(String value) {
 		assertTrue(DiscordNameValidator.validate(value).valid());
-		assertTrue(value.contains("ÄN"));
 	}
 
-	@Test
-	void acceptsThirtyTwoCodePointsAndRejectsThirtyThree() {
-		assertTrue(DiscordNameValidator.validate("я".repeat(32)).valid());
-		assertInvalid("я".repeat(33));
+	@ParameterizedTest
+	@ValueSource(strings = {"я", "𐐀"})
+	void limitsNamesToThirtyTwoCodePoints(String letter) {
+		String name = letter.repeat(32);
+		assertTrue(DiscordNameValidator.validate(name).valid());
+		assertInvalid(name + letter);
 	}
 
-	@Test
-	void rejectsNullAndBlankValues() {
-		assertInvalid(null);
-		assertInvalid("");
-		assertInvalid("   ");
-	}
-
-	@Test
-	void rejectsSpacesBecauseCurrentUiDoesNotAllowThem() {
-		assertInvalid("Discord Name");
-	}
-
-	@Test
-	void rejectsCrLfNulAndOtherControls() {
-		assertInvalid("Name\r");
-		assertInvalid("Name\n");
-		assertInvalid("Name\0");
-		assertInvalid("Name\u0001");
-	}
-
-	@Test
-	void rejectsPunctuationOutsideCurrentUiCharacterSet() {
-		assertInvalid("name-tag");
-		assertInvalid("name#1");
+	@ParameterizedTest
+	@NullAndEmptySource
+	@ValueSource(strings = {"   ", "Discord Name", "Name\r", "Name\n", "Name\0", "Name\u0001",
+			"name-tag", "name#1"})
+	void rejectsInvalidNames(String value) {
+		assertInvalid(value);
 	}
 
 	private static void assertInvalid(String value) {

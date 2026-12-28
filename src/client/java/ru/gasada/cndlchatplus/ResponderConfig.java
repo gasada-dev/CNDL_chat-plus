@@ -61,6 +61,7 @@ public final class ResponderConfig {
 	public ChatTabTextSize chatTabTextSize = ChatTabTextSize.NORMAL;
 	public Integer chatTabTextScalePercent = 100;
 	public List<CustomChatTab> customChatTabs = new ArrayList<>(List.of(CustomChatTab.defaultVoice()));
+	public List<String> chatTabOrder = new ArrayList<>();
 	public List<String> hiddenBuiltInTabs = new ArrayList<>();
 	public Boolean chatTimestampsEnabled = true;
 	public ChatFormatting chatTimestampColor = ChatFormatting.GRAY;
@@ -100,6 +101,7 @@ public final class ResponderConfig {
 		chatTabTextSize = source.chatTabTextSize;
 		chatTabTextScalePercent = source.chatTabTextScalePercent;
 		customChatTabs = source.customChatTabs.stream().map(CustomChatTab::copy).toList();
+		chatTabOrder = List.copyOf(source.chatTabOrder);
 		hiddenBuiltInTabs = List.copyOf(source.hiddenBuiltInTabs);
 		chatTimestampsEnabled = source.chatTimestampsEnabled;
 		chatTimestampColor = source.chatTimestampColor;
@@ -211,6 +213,8 @@ public final class ResponderConfig {
 				MIN_CHAT_TAB_TEXT_SCALE_PERCENT, MAX_CHAT_TAB_TEXT_SCALE_PERCENT);
 		customChatTabs = ChatTabConfigSanitizer.customTabs(customChatTabs);
 		hiddenBuiltInTabs = ChatTabConfigSanitizer.hiddenBuiltIns(hiddenBuiltInTabs);
+		chatTabOrder = chatTabOrder == null || chatTabOrder.isEmpty() ? new ArrayList<>()
+				: ChatTabConfigSanitizer.order(chatTabOrder, customChatTabs);
 		if (chatTimestampsEnabled == null) {
 			chatTimestampsEnabled = true;
 		}

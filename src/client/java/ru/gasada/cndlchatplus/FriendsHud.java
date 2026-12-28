@@ -10,6 +10,7 @@ import net.minecraft.client.gui.Font;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.resources.Identifier;
 import net.minecraft.sounds.SoundEvents;
+import net.minecraft.util.ARGB;
 
 public final class FriendsHud {
 	private final VanillaBoxRuntime runtime;
@@ -61,10 +62,12 @@ public final class FriendsHud {
 		Font font = minecraft.font;
 		List<String> allOnline = snapshot.onlineFriends();
 		List<String> online = displayedOnlineFriends(snapshot, CndlChatPlusClient.CONFIG.friendHudLimit);
-		String title = "Друзья онлайн: " + allOnline.size();
-		int contentWidth = font.width(title);
+		String title = "Друзья онлайн";
+		String count = Integer.toString(allOnline.size());
+		int badgeWidth = font.width(count) + 8;
+		int contentWidth = font.width(title) + 6 + badgeWidth;
 		for (String friend : online) {
-			contentWidth = Math.max(contentWidth, font.width("● " + friend));
+			contentWidth = Math.max(contentWidth, ScreenChrome.HUD_NAME_INDENT + font.width(friend));
 		}
 
 		int boxWidth = contentWidth + 12;
@@ -80,11 +83,16 @@ public final class FriendsHud {
 		}
 		layout.frame(graphics.guiWidth(), graphics.guiHeight(), graphics.guiWidth() - totalWidth - 5,
 				graphics.guiHeight() - totalHeight - 5, totalWidth, totalHeight).push(graphics);
-		graphics.fill(x, y, x + boxWidth, y + boxHeight, layout.tint(ThemeTokens.hudSurface()));
-		graphics.outline(x, y, boxWidth, boxHeight, layout.tint(ThemeTokens.border()));
+		ScreenChrome.drawHudPanel(graphics, layout, x, y, boxWidth, boxHeight,
+				ThemeTokens.hudSurface(), ThemeTokens.border());
 		graphics.text(font, title, x + 6, y + 4, layout.tint(ThemeTokens.text()));
+		int badgeX = x + boxWidth - 5 - badgeWidth;
+		graphics.roundedFill(badgeX, y + 2, badgeX + badgeWidth, y + 14, ThemeTokens.safeRadiusMedium(),
+				layout.tint(ARGB.srgbLerp(0.22F, ThemeTokens.hudSurface(), ThemeTokens.online())));
+		graphics.text(font, count, badgeX + 4, y + 4, layout.tint(ThemeTokens.online()));
 		for (int index = 0; index < online.size(); index++) {
-			graphics.text(font, "● " + online.get(index), x + 6, y + 15 + index * 11, layout.tint(ThemeTokens.online()));
+			ScreenChrome.drawHudName(graphics, font, online.get(index), x + 6, y + 17 + index * 11,
+					layout.tint(ThemeTokens.online()), layout.tint(ThemeTokens.text()));
 		}
 
 		int noticeY = y - 5;
@@ -95,8 +103,8 @@ public final class FriendsHud {
 			int noticeWidth = Math.round(font.width(notice) * noticeScale) + 16;
 			noticeY -= 20;
 			int noticeX = graphics.guiWidth() - noticeWidth - 5;
-			graphics.fill(noticeX, noticeY, noticeX + noticeWidth, noticeY + 18, layout.tint(ThemeTokens.noticeSurface()));
-			graphics.outline(noticeX, noticeY, noticeWidth, 18, layout.tint(ThemeTokens.accent()));
+			ScreenChrome.drawHudPanel(graphics, layout, noticeX, noticeY, noticeWidth, 18,
+					ThemeTokens.noticeSurface(), ThemeTokens.accent());
 			graphics.pushPose();
 			graphics.translatePose(noticeX + 8, noticeY + 4);
 			graphics.scalePose(noticeScale);

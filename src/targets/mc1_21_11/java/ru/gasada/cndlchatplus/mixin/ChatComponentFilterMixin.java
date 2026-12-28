@@ -25,6 +25,19 @@ public abstract class ChatComponentFilterMixin implements ChatMessageUnderMouseA
 	@Shadow @Final private List<GuiMessage> allMessages;
 	@Shadow @Final private List<GuiMessage.Line> trimmedMessages;
 	@Shadow private int chatScrollbarPos;
+	@org.spongepowered.asm.mixin.Unique private List<GuiMessage> gasada$frozen;
+
+	// On 1.21.11 display lines have no parent pointer. Keep the matching source order for right-clicks.
+	@Inject(method = {"scrollChat", "resetChatScroll"}, at = @At("TAIL"))
+	private void gasada$trackScroll(CallbackInfo ci) {
+		if (chatScrollbarPos == 0) gasada$frozen = null;
+		else if (gasada$frozen == null && CndlChatPlusClient.CONNECTION_GATE.active()) gasada$frozen = List.copyOf(allMessages);
+	}
+
+	@Inject(method = {"refreshTrimmedMessages", "clearMessages"}, at = @At("HEAD"))
+	private void gasada$forgetScroll(CallbackInfo ci) {
+		gasada$frozen = null;
+	}
 
 	@Inject(method = "addMessageToDisplayQueue", at = @At("HEAD"), cancellable = true, require = 0)
 	private void gasada$filterByTab(GuiMessage message, CallbackInfo ci) {
@@ -33,6 +46,8 @@ public abstract class ChatComponentFilterMixin implements ChatMessageUnderMouseA
 		if (tabs != null && !tabs.isVisible(message.content(), null)
 				|| CndlChatPlusClient.CHAT_SEARCH != null
 				&& !CndlChatPlusClient.CHAT_SEARCH.matches(message.content().getString())) {
+			ci.cancel();
+		} else if (((ChatTabFilterAccess) this).gasada$deferDisplay()) {
 			ci.cancel();
 		}
 	}
@@ -51,7 +66,7 @@ public abstract class ChatComponentFilterMixin implements ChatMessageUnderMouseA
 		for (int line = 0; line <= groupStart; line++) {
 			if (trimmedMessages.get(line).endOfEntry()) visibleOrdinal++;
 		}
-		for (GuiMessage message : allMessages) {
+		for (GuiMessage message : gasada$frozen == null ? allMessages : gasada$frozen) {
 			if (gasada$isVisible(message) && --visibleOrdinal == 0) {
 				boolean fromGame = CndlChatPlusClient.CHAT_TABS != null
 						&& CndlChatPlusClient.CHAT_TABS.fromGame(message.content(), null);

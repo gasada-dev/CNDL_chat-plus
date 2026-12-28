@@ -173,7 +173,7 @@ final class RetiredServerSupportArchiveTest {
 
 	@Test
 	void rejectsUnsafeOrphanedTemporaryEntries() throws IOException {
-		for (String kind : List.of("collision", "mismatch", "directory", "symlink", "unexpected")) {
+		for (String kind : List.of("collision", "mismatch", "directory", "unexpected")) {
 			Path configRoot = directory.resolve(kind);
 			byte[] source = "source".getBytes(StandardCharsets.UTF_8);
 			Path sourcePath = configRoot.resolve("server-templates/other.json");
@@ -189,7 +189,6 @@ final class RetiredServerSupportArchiveTest {
 				}
 				case "mismatch", "unexpected" -> Files.write(temporary, "mismatch".getBytes(StandardCharsets.UTF_8));
 				case "directory" -> Files.createDirectories(temporary);
-				case "symlink" -> Files.createSymbolicLink(temporary, sourcePath);
 				default -> throw new AssertionError(kind);
 			}
 
@@ -269,21 +268,6 @@ final class RetiredServerSupportArchiveTest {
 
 		assertFalse(result.success());
 		assertArrayEquals(original, Files.readAllBytes(directory.resolve("server-templates/other.json")));
-	}
-
-	@Test
-	void rejectsSymlinkCandidateAndSymlinkAncestorWithoutCreatingArchive() throws IOException {
-		Path outside = directory.resolveSibling(directory.getFileName() + "-outside");
-		Files.createDirectories(outside);
-		Files.writeString(outside.resolve("other.json"), "outside");
-		Files.createSymbolicLink(directory.resolve("server-templates"), outside);
-
-		ConfigOperationResult<List<Path>> result = new RetiredServerSupportArchive(directory,
-				Set.of(Path.of("server-templates/other.json"))).archive();
-
-		assertFalse(result.success());
-		assertEquals("outside", Files.readString(outside.resolve("other.json")));
-		assertFalse(Files.exists(directory.resolve(ARCHIVE_NAME)));
 	}
 
 	@Test

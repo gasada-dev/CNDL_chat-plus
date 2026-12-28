@@ -11,16 +11,22 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
 
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 final class VanillaBoxRuntimeTest {
-	@Test
-	void activatePublishesImmutableDeepSnapshotAndResetsOnce() {
-		AtomicInteger resets = new AtomicInteger();
+	private final AtomicInteger resets = new AtomicInteger();
+	private VanillaBoxRuntime runtime;
+
+	@BeforeEach
+	void setUp() {
 		RuntimeResetCoordinator coordinator = new RuntimeResetCoordinator();
 		coordinator.register(resets::incrementAndGet);
-		VanillaBoxRuntime runtime = new VanillaBoxRuntime(coordinator);
+		runtime = new VanillaBoxRuntime(coordinator);
+	}
 
+	@Test
+	void activatePublishesImmutableDeepSnapshotAndResetsOnce() {
 		VanillaBoxConfig first = config("Alice");
 		first.teleportAutoAcceptMode = TeleportAutoAcceptMode.SELECTED_FRIENDS;
 		first.teleportAutoAcceptFriends.add("Alice");
@@ -38,7 +44,8 @@ final class VanillaBoxRuntimeTest {
 		first.parsers.playerInfoPatterns.put("mutated", "(.+)");
 
 		assertEquals(1, resets.get());
-		assertEquals("Alice", snapshot.friends().getFirst());
+		assertEquals(List.of("Alice"), snapshot.friends());
+		assertTrue(snapshot.friendLastSeen().isEmpty());
 		assertThrows(UnsupportedOperationException.class, () -> snapshot.friends().add("bad"));
 		assertThrows(UnsupportedOperationException.class, () -> snapshot.friendLastSeen().put("bad", "bad"));
 		assertEquals(TeleportAutoAcceptMode.SELECTED_FRIENDS, snapshot.teleportAutoAcceptMode());
@@ -57,10 +64,6 @@ final class VanillaBoxRuntimeTest {
 
 	@Test
 	void invalidParserRetainsExactSnapshotGenerationAndResetCount() {
-		AtomicInteger resets = new AtomicInteger();
-		RuntimeResetCoordinator coordinator = new RuntimeResetCoordinator();
-		coordinator.register(resets::incrementAndGet);
-		VanillaBoxRuntime runtime = new VanillaBoxRuntime(coordinator);
 		VanillaBoxSnapshot first = runtime.activate(config("Alice"));
 		VanillaBoxConfig invalid = config("Bob");
 		invalid.parsers.lastSeenPattern = "[";
@@ -69,16 +72,12 @@ final class VanillaBoxRuntimeTest {
 
 		assertEquals(1, resets.get());
 		assertSame(first, runtime.activeSnapshot().orElseThrow());
-		assertEquals(first.generation(), runtime.activeSnapshot().orElseThrow().generation());
+		assertEquals(first.generation(), runtime.generation());
 		assertEquals(List.of("Alice"), runtime.activeSnapshot().orElseThrow().friends());
 	}
 
 	@Test
 	void replacementAndClearEachResetOnceAndInvalidateGeneration() {
-		AtomicInteger resets = new AtomicInteger();
-		RuntimeResetCoordinator coordinator = new RuntimeResetCoordinator();
-		coordinator.register(resets::incrementAndGet);
-		VanillaBoxRuntime runtime = new VanillaBoxRuntime(coordinator);
 		VanillaBoxSnapshot first = runtime.activate(config("Alice"));
 		VanillaBoxSnapshot replacement = runtime.update(value -> value.friends = List.of("Bob")).orElseThrow();
 		runtime.clear();
@@ -91,10 +90,6 @@ final class VanillaBoxRuntimeTest {
 
 	@Test
 	void lastSeenUpdatePreservesGenerationAndQueues() {
-		AtomicInteger resets = new AtomicInteger();
-		RuntimeResetCoordinator coordinator = new RuntimeResetCoordinator();
-		coordinator.register(resets::incrementAndGet);
-		VanillaBoxRuntime runtime = new VanillaBoxRuntime(coordinator);
 		VanillaBoxSnapshot first = runtime.activate(config("Alice"));
 
 		VanillaBoxSnapshot updated = runtime.updateLastSeen("Alice", "yesterday").orElseThrow();

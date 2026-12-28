@@ -40,6 +40,7 @@ public final class CndlChatPlusClient implements ClientModInitializer {
 	public static ChatSearchState CHAT_SEARCH;
 	public static TeleportRequestButton TELEPORT_REQUEST;
 	public static MarriageHud MARRIAGE_HUD;
+	private static int cleanupTicks;
 	public static ChatAlertService CHAT_ALERTS;
 	static final PrivateDialogs DIALOGS = new PrivateDialogs();
 	public static ChatBookmarkStore CHAT_BOOKMARKS;
@@ -109,6 +110,7 @@ public final class CndlChatPlusClient implements ClientModInitializer {
 				() -> Boolean.TRUE.equals(CONFIG.chatDuplicateCollapseEnabled));
 		CHAT_TABS = new ChatTabController(new ChatTabClassifier(VANILLA_BOX_RUNTIME),
 				() -> Boolean.TRUE.equals(CONFIG.chatTabsEnabled), CONFIG, CHAT_TIMESTAMPS);
+		ChatTabBar.registerDrag();
 		CustomChatOutgoingService customChatOutgoing = new CustomChatOutgoingService(CHAT_TABS,
 				outgoingChatService, CndlChatPlusClient::showSendFailure);
 		ClientSendMessageEvents.ALLOW_CHAT.register(message -> !customChatOutgoing.route(message));
@@ -137,6 +139,11 @@ public final class CndlChatPlusClient implements ClientModInitializer {
 				category));
 		ClientLifecycleEvents.CLIENT_STOPPING.register(minecraft -> DIALOGS.disconnect());
 		ClientTickEvents.END_CLIENT_TICK.register(minecraft -> {
+			if (++cleanupTicks >= 1200) {
+				cleanupTicks = 0;
+				DIALOGS.purgeExpired();
+				if (CHAT_BOOKMARKS != null) CHAT_BOOKMARKS.purgeExpired();
+			}
 			DIALOGS.tick();
 			// Чат закрывается после обработки команды.
 			if (calculatorRequested) {
@@ -176,6 +183,8 @@ public final class CndlChatPlusClient implements ClientModInitializer {
 			boolean visible = FRIEND_LOOKUP.shouldShowSystemMessage(message, false)
 					&& visibilityFilter.decide(message.getString()).visible();
 			if (!visible) return false;
+			if (ClientUi.currentScreen(Minecraft.getInstance()) instanceof MailInboxScreen inbox
+					&& inbox.receive(message)) return false;
 			triggerAlert(chatAlertHud, message, true);
 			return allowIncoming(chatMessageStore, chatHistoryCodec, message,
 					ChatDuplicateCollapser.Source.GAME);
@@ -301,7 +310,8 @@ public final class CndlChatPlusClient implements ClientModInitializer {
 		}
 		CHAT_TABS.remapComponent(decision.expectedDisplayed(), replacement);
 		CHAT_DUPLICATES.replacementSucceeded(decision.replacementRaw(), replacement, decision.count());
-		((ChatTabFilterAccess) chat).gasada$refreshTrimmed();
+		var display = (ChatTabFilterAccess) chat;
+		if (!display.gasada$deferDisplay()) display.gasada$refreshTrimmed();
 		if (source == ChatDuplicateCollapser.Source.GAME) {
 			TELEPORT_REQUEST.handleMessage(message.getString());
 		}

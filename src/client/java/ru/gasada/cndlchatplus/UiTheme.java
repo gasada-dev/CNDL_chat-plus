@@ -2,6 +2,17 @@ package ru.gasada.cndlchatplus;
 
 record UiTheme(Meta meta, Colors colors, Geometry geometry, Chat chat) {
 	static UiTheme defaults() {
+		return new UiTheme(new Meta("default", "CNDL Chat+", "CNDL_chat+", 2),
+				new Colors(0xE815171C, 0xF21D2027, 0xE6292D36, 0xFF353B50, 0xFF232839,
+						0xFF404656, 0xFF8B9CFF, 0xFF8B9CFF, 0xFFABB7FF, 0xFFF2F3F5,
+						0xFFAAB1C1, 0xFF57CC89, 0xFFFFCC66, 0xFFED6A6A, 0xFF57CC89,
+						0xC015171C, 0xEE292D36, 0xE03A2A38, 0xFFFF8FB5, 0xFFFF6FA5,
+						0xFFFFE4EE, 0xA0101010, 0xDA1D2027, 0xF1353B50, 0xFF8B9CFF,
+						0xFFB6BDCD, 0xFFF2F3F5, 0xFFFF889B),
+				new Geometry(3, 5, 8, 1, 4, 8, 16), new Chat(4, 1, 0, 0, 1.0, 12, 2, false));
+	}
+
+	static UiTheme legacyDefault() {
 		return new UiTheme(new Meta("default", "CNDL Chat+", "CNDL_chat+", 1),
 				new Colors(0xE010141D, 0xD9242B38, 0xD91C222E, 0xD9262E3D, 0xD9182131,
 						0xFF536178, 0xFFA242F3, 0xFFA242F3, 0xFFB76EF5, 0xFFE8ECF2,

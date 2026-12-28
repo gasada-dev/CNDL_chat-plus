@@ -8,6 +8,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Supplier;
 
 import org.junit.jupiter.api.Test;
 
@@ -37,26 +38,17 @@ final class MarriageHudControllerTest {
 		CompletableFuture<VnbxPlayerRelationsResult> bridge = new CompletableFuture<>();
 		AtomicInteger fetches = new AtomicInteger();
 		AtomicInteger usernameReads = new AtomicInteger();
-		PlayerInfoService playerInfo = new PlayerInfoService(runtime, (requestId, player) -> {
-			fetches.incrementAndGet();
-			return bridge;
-		}, () -> true, null, Runnable::run);
-		MarriageHudController controller = new MarriageHudController(playerInfo);
+		MarriageHudController controller = pendingController(runtime, bridge, fetches);
 		Object connection = new Object();
 		long generation = generation(runtime);
 
-		controller.tick(connection, generation, false, () -> {
+		Supplier<String> username = () -> {
 			usernameReads.incrementAndGet();
 			return "Self_1";
-		});
-		controller.tick(connection, generation, true, () -> {
-			usernameReads.incrementAndGet();
-			return "Self_1";
-		});
-		controller.tick(connection, generation, true, () -> {
-			usernameReads.incrementAndGet();
-			return "Self_1";
-		});
+		};
+		controller.tick(connection, generation, false, username);
+		controller.tick(connection, generation, true, username);
+		controller.tick(connection, generation, true, username);
 
 		assertEquals(1, usernameReads.get());
 		assertEquals(1, fetches.get());
@@ -107,14 +99,10 @@ final class MarriageHudControllerTest {
 		CompletableFuture<VnbxPlayerRelationsResult> pending = new CompletableFuture<>();
 		AtomicInteger fetches = new AtomicInteger();
 		AtomicInteger usernameReads = new AtomicInteger();
-		PlayerInfoService playerInfo = new PlayerInfoService(runtime, (requestId, player) -> {
-			fetches.incrementAndGet();
-			return pending;
-		}, () -> true, null, Runnable::run);
-		MarriageHudController controller = new MarriageHudController(playerInfo);
+		MarriageHudController controller = pendingController(runtime, pending, fetches);
 		Object connection = new Object();
 		long generation = generation(runtime);
-		java.util.function.Supplier<String> username = () -> {
+		Supplier<String> username = () -> {
 			usernameReads.incrementAndGet();
 			return "Self_1";
 		};
@@ -135,14 +123,10 @@ final class MarriageHudControllerTest {
 		CompletableFuture<VnbxPlayerRelationsResult> pending = new CompletableFuture<>();
 		AtomicInteger fetches = new AtomicInteger();
 		AtomicInteger usernameReads = new AtomicInteger();
-		PlayerInfoService playerInfo = new PlayerInfoService(runtime, (requestId, player) -> {
-			fetches.incrementAndGet();
-			return pending;
-		}, () -> true, null, Runnable::run);
-		MarriageHudController controller = new MarriageHudController(playerInfo);
+		MarriageHudController controller = pendingController(runtime, pending, fetches);
 		Object connection = new Object();
 		long generation = generation(runtime);
-		java.util.function.Supplier<String> username = () -> {
+		Supplier<String> username = () -> {
 			usernameReads.incrementAndGet();
 			return "Self_1";
 		};
@@ -264,6 +248,14 @@ final class MarriageHudControllerTest {
 	void exposesExactlyThreeRussianActionsInMenuOrder() {
 		assertEquals(List.of("Поцеловать", "Тп домой", "Тп к любви"),
 				java.util.Arrays.stream(MarriageAction.values()).map(MarriageAction::label).toList());
+	}
+
+	private static MarriageHudController pendingController(VanillaBoxRuntime runtime,
+			CompletableFuture<VnbxPlayerRelationsResult> pending, AtomicInteger fetches) {
+		return new MarriageHudController(new PlayerInfoService(runtime, (requestId, player) -> {
+			fetches.incrementAndGet();
+			return pending;
+		}, () -> true, null, Runnable::run));
 	}
 
 	private static VanillaBoxRuntime runtime() {

@@ -2,16 +2,12 @@ package ru.gasada.cndlchatplus;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 final class ChatChannelDetectionTest {
-	private ResponderConfig config;
-
-	@BeforeEach
-	void setUp() {
-		config = ResponderConfig.defaults();
-	}
+	private final ResponderConfig config = ResponderConfig.defaults();
 
 	@Test
 	void defaultsUsedByDetectorRemainCharacterized() {
@@ -21,43 +17,23 @@ final class ChatChannelDetectionTest {
 		assertEquals("[pm],[лс],личное сообщение,шепчет,->,→", config.privateMarkers);
 	}
 
-	@Test
-	void discordHasPriorityOverPrivateClanAndGlobalMarkers() {
-		assertEquals(ChatChannel.GLOBAL, detect(
-				"!сообщение", "[Discord] User » [лс] (клан) (!) сообщение"));
-	}
-
-	@Test
-	void privateMarkerHasPriorityOverClanAndGlobal() {
-		assertEquals(ChatChannel.PRIVATE, detect(
-				"!сообщение", "[лс] (клан) (!) сообщение"));
-	}
-
-	@Test
-	void clanMarkerHasPriorityOverGlobalPrefixAndMarkers() {
-		assertEquals(ChatChannel.CLAN, detect(
-				"!сообщение", "(клан) (!) сообщение"));
-	}
-
-	@Test
-	void globalPrefixInContentDetectsGlobalChannel() {
-		assertEquals(ChatChannel.GLOBAL, detect("!сообщение", "обычное отображение"));
+	@ParameterizedTest
+	@CsvSource({
+			"!сообщение, [Discord] User » [лс] (клан) (!) сообщение, GLOBAL",
+			"!сообщение, [лс] (клан) (!) сообщение, PRIVATE",
+			"!сообщение, (клан) (!) сообщение, CLAN",
+			"!сообщение, обычное отображение, GLOBAL",
+			"сообщение, [GLOBAL] Игрок: сообщение, GLOBAL",
+			"сообщение, Игрок: сообщение, LOCAL"
+	})
+	void detectsChannelByMarkerPriority(String content, String displayed, ChatChannel expected) {
+		assertEquals(expected, detect(content, displayed));
 	}
 
 	@Test
 	void mandatoryParenthesizedMarkerDetectsGlobalChannel() {
 		config.globalMarkers = "";
 		assertEquals(ChatChannel.GLOBAL, detect("сообщение", "Игрок (!) сообщение"));
-	}
-
-	@Test
-	void configuredGlobalMarkerDetectsGlobalChannel() {
-		assertEquals(ChatChannel.GLOBAL, detect("сообщение", "[GLOBAL] Игрок: сообщение"));
-	}
-
-	@Test
-	void missingMarkersFallBackToLocal() {
-		assertEquals(ChatChannel.LOCAL, detect("сообщение", "Игрок: сообщение"));
 	}
 
 	private ChatChannel detect(String content, String displayed) {

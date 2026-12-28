@@ -58,6 +58,22 @@ public final class ServerCommandService {
 				command("mail"), player, message, MessageValidator.MessageType.MAIL);
 	}
 
+	CommandResult readMail() {
+		return mailboxCommand("mail read");
+	}
+
+	CommandResult clearMail() {
+		return mailboxCommand("mail clear");
+	}
+
+	private CommandResult mailboxCommand(String action) {
+		// Only the standard mail plugin has known read and clear subcommands.
+		if (command("mail").map(String::trim).filter(ServerCommandSettings.STANDARD_MAIL::equals).isEmpty()) {
+			return CommandResult.failure("Чтение и очистка почты недоступны на этом сервере");
+		}
+		return sendCommand(action);
+	}
+
 	public CommandResult acceptTeleport() {
 		return expandAndSend(CommandTemplateValidator.CommandType.ACCEPT_TELEPORT,
 				command("acceptTeleport"), Map.of());
@@ -230,6 +246,10 @@ public final class ServerCommandService {
 		for (var entry : values.entrySet()) {
 			command = command.replace("{" + entry.getKey() + "}", entry.getValue());
 		}
+		return sendCommand(command);
+	}
+
+	private CommandResult sendCommand(String command) {
 		OutgoingChatService.SendResult sent = outgoing.sendCommand(command);
 		return sent.success() ? CommandResult.ok() : CommandResult.failure(sent.errorMessage());
 	}

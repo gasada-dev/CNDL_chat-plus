@@ -13,6 +13,8 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 final class PlayerInfoServiceTest {
 	@Test
@@ -87,8 +89,9 @@ final class PlayerInfoServiceTest {
 		lookupManager.resetRuntimeState();
 	}
 
-	@Test
-	void resetDoesNotLetStaleInFlightRequestBlockOrPopulateNextContext() {
+	@ParameterizedTest(name = "replaceRuntime = {0}")
+	@ValueSource(booleans = {false, true})
+	void staleRequestCannotBlockOrPopulateNewContext(boolean replaceRuntime) {
 		VanillaBoxRuntime runtime = runtime();
 		CompletableFuture<VnbxPlayerRelationsResult> staleBridge = new CompletableFuture<>();
 		CompletableFuture<VnbxPlayerRelationsResult> currentBridge = new CompletableFuture<>();
@@ -97,7 +100,11 @@ final class PlayerInfoServiceTest {
 				fetches.getAndIncrement() == 0 ? staleBridge : currentBridge, null, Runnable::run);
 		CompletableFuture<PlayerInfoService.LoadResult> stale = service.refresh("Player_1");
 
-		service.resetRuntimeState();
+		if (replaceRuntime) {
+			runtime.activate(VanillaBoxConfig.empty());
+		} else {
+			service.resetRuntimeState();
+		}
 		CompletableFuture<PlayerInfoService.LoadResult> current = service.refresh("player_1");
 		assertEquals(2, fetches.get());
 
@@ -127,30 +134,6 @@ final class PlayerInfoServiceTest {
 		assertEquals(result.profile(), service.cached("player_1").orElseThrow());
 		service.resetRuntimeState();
 		assertTrue(service.cached("Player_1").isEmpty());
-	}
-
-	@Test
-	void rejectsResponseAfterRuntimeReplacement() {
-		VanillaBoxRuntime runtime = runtime();
-		CompletableFuture<VnbxPlayerRelationsResult> staleBridge = new CompletableFuture<>();
-		CompletableFuture<VnbxPlayerRelationsResult> currentBridge = new CompletableFuture<>();
-		AtomicInteger fetches = new AtomicInteger();
-		PlayerInfoService service = new PlayerInfoService(runtime, (requestId, ignored) ->
-				fetches.getAndIncrement() == 0 ? staleBridge : currentBridge, null, Runnable::run);
-		CompletableFuture<PlayerInfoService.LoadResult> stale = service.refresh("Player_1");
-		runtime.activate(VanillaBoxConfig.empty());
-		CompletableFuture<PlayerInfoService.LoadResult> current = service.refresh("player_1");
-		assertEquals(2, fetches.get());
-
-		VnbxPlayerRelationsResult bridge = new VnbxPlayerRelationsResult(true, "Player_1", false,
-				new VnbxPlayerRelationsResult.Clan(false, null, null, null), true,
-				new VnbxPlayerRelationsResult.Marriage(false, null, null));
-		staleBridge.complete(bridge);
-
-		assertFalse(stale.join().success());
-		assertTrue(service.cached("Player_1").isEmpty());
-		currentBridge.complete(bridge);
-		assertTrue(current.join().success());
 	}
 
 	@Test

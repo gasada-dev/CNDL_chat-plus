@@ -4,6 +4,8 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 
 final class MessageValidatorTest {
 	@Test
@@ -27,16 +29,11 @@ final class MessageValidatorTest {
 		assertInvalid("текст\u202E", MessageValidator.MessageType.MAIL);
 	}
 
-	@Test
-	void privateMessageUsesCurrentTwoHundredTwentyCharacterLimit() {
-		assertValid("a".repeat(220), MessageValidator.MessageType.PRIVATE_MESSAGE);
-		assertInvalid("a".repeat(221), MessageValidator.MessageType.PRIVATE_MESSAGE);
-	}
-
-	@Test
-	void mailUsesCurrentTwoHundredTwentyCharacterLimit() {
-		assertValid("a".repeat(220), MessageValidator.MessageType.MAIL);
-		assertInvalid("a".repeat(221), MessageValidator.MessageType.MAIL);
+	@ParameterizedTest
+	@EnumSource(MessageValidator.MessageType.class)
+	void limitsMessagesToTwoHundredTwentyCharacters(MessageValidator.MessageType type) {
+		assertValid("a".repeat(220), type);
+		assertInvalid("a".repeat(221), type);
 	}
 
 	private static void assertValid(String value, MessageValidator.MessageType type) {

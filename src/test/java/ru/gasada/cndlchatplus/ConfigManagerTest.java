@@ -20,6 +20,8 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 final class ConfigManagerTest {
 	private static final Gson GSON = new GsonBuilder().serializeNulls().create();
@@ -52,6 +54,7 @@ final class ConfigManagerTest {
 		ResponderConfig edited = ResponderConfig.defaults();
 		edited.chatTabsEnabled = false;
 		edited.chatTabTextScalePercent = 135;
+		edited.chatTabOrder = List.of("builtin:PRIVATE", "builtin:ALL");
 		edited.chatTimestampColor = net.minecraft.ChatFormatting.AQUA;
 		edited.customChatTabs = new ArrayList<>();
 		edited.hiddenBuiltInTabs = new ArrayList<>(List.of("GLOBAL"));
@@ -75,6 +78,7 @@ final class ConfigManagerTest {
 		assertFalse(after.get("clanLookupEnabled").getAsBoolean());
 		assertFalse(after.get("marriageGuiEnabled").getAsBoolean());
 		assertEquals(0, after.getAsJsonArray("customChatTabs").size());
+		assertEquals("builtin:PRIVATE", after.getAsJsonArray("chatTabOrder").get(0).getAsString());
 		assertEquals("GLOBAL", after.getAsJsonArray("hiddenBuiltInTabs").get(0).getAsString());
 		assertEquals(before.get("storageVersion"), after.get("storageVersion"));
 		assertEquals(before.get("unknownFuture"), after.get("unknownFuture"));
@@ -112,51 +116,40 @@ final class ConfigManagerTest {
 		assertArrayEquals(before, Files.readAllBytes(template));
 	}
 
-	@Test
-	void friendHudLimitMissingNullAndRangeLoadAndRoundTripThroughGlobalSave() throws Exception {
+	@ParameterizedTest
+	@CsvSource(delimiter = '|', textBlock = """
+			{}                                                | 15 | true
+			{"friendHudLimit":null,"marriageGuiEnabled":null} | 15 | true
+			{"friendHudLimit":-2147483648}                    |  1 | true
+			{"friendHudLimit":0,"marriageGuiEnabled":false}   |  1 | false
+			{"friendHudLimit":1}                              |  1 | true
+			{"friendHudLimit":7}                              |  7 | true
+			{"friendHudLimit":15}                             | 15 | true
+			{"friendHudLimit":16}                             | 15 | true
+			{"friendHudLimit":2147483647}                     | 15 | true
+			""")
+	void globalHudSettingsSurviveSaveAndReload(String json, int limit, boolean marriageEnabled) throws Exception {
 		Path main = directory.resolve("cndl-chat-plus.json");
 		assertTrue(new VanillaBoxConfigStore(directory).save(persistedVanilla()).success());
-		byte[] vanillaBefore = Files.readAllBytes(directory.resolve("server-templates/vanilla-box.json"));
-		List<String> settings = List.of("", ",\"friendHudLimit\":null", ",\"friendHudLimit\":-2147483648",
-				",\"friendHudLimit\":0", ",\"friendHudLimit\":1", ",\"friendHudLimit\":7",
-				",\"friendHudLimit\":15", ",\"friendHudLimit\":16", ",\"friendHudLimit\":2147483647");
-		List<Integer> expectedLimits = List.of(15, 15, 1, 1, 1, 7, 15, 15, 15);
-		for (int index = 0; index < settings.size(); index++) {
-			Files.writeString(main, "{\"storageVersion\":1,\"friendSoundEnabled\":true" + settings.get(index) + "}",
-					StandardCharsets.UTF_8);
-			ConfigManager.LoadedConfig loaded = ConfigManager.load(main);
-			assertTrue(loaded.vanillaBox().success(), loaded.vanillaBox().errorMessage());
-			assertEquals(expectedLimits.get(index), loaded.config().friendHudLimit);
+		Path template = directory.resolve("server-templates/vanilla-box.json");
+		byte[] before = Files.readAllBytes(template);
+		JsonObject input = JsonParser.parseString(json).getAsJsonObject();
+		input.addProperty("storageVersion", 1);
+		Files.writeString(main, input.toString());
 
-			assertTrue(ConfigManager.saveGlobalSettings(loaded.config(), main));
-			JsonObject persisted = JsonParser.parseString(Files.readString(main)).getAsJsonObject();
-			assertEquals(expectedLimits.get(index).intValue(), persisted.get("friendHudLimit").getAsInt());
-			assertEquals(expectedLimits.get(index), ConfigManager.load(main).config().friendHudLimit);
-			assertArrayEquals(vanillaBefore,
-					Files.readAllBytes(directory.resolve("server-templates/vanilla-box.json")));
-		}
-	}
+		var loaded = ConfigManager.load(main);
+		assertTrue(loaded.vanillaBox().success(), loaded.vanillaBox().errorMessage());
+		assertEquals(limit, loaded.config().friendHudLimit);
+		assertEquals(marriageEnabled, loaded.config().marriageGuiEnabled);
+		assertTrue(ConfigManager.saveGlobalSettings(loaded.config(), main));
 
-	@Test
-	void marriageGuiMissingNullAndFalseLoadAndRoundTripThroughGlobalSave() throws Exception {
-		Path main = directory.resolve("cndl-chat-plus.json");
-		assertTrue(new VanillaBoxConfigStore(directory).save(persistedVanilla()).success());
-		byte[] vanillaBefore = Files.readAllBytes(directory.resolve("server-templates/vanilla-box.json"));
-		for (String setting : List.of("", ",\"marriageGuiEnabled\":null", ",\"marriageGuiEnabled\":false")) {
-			Files.writeString(main, "{\"storageVersion\":1,\"friendSoundEnabled\":true" + setting + "}",
-					StandardCharsets.UTF_8);
-			ConfigManager.LoadedConfig loaded = ConfigManager.load(main);
-			assertTrue(loaded.vanillaBox().success(), loaded.vanillaBox().errorMessage());
-			boolean expected = !setting.endsWith("false");
-			assertEquals(expected, loaded.config().marriageGuiEnabled);
-
-			assertTrue(ConfigManager.saveGlobalSettings(loaded.config(), main));
-			JsonObject persisted = JsonParser.parseString(Files.readString(main)).getAsJsonObject();
-			assertEquals(expected, persisted.get("marriageGuiEnabled").getAsBoolean());
-			assertEquals(expected, ConfigManager.load(main).config().marriageGuiEnabled);
-			assertArrayEquals(vanillaBefore,
-					Files.readAllBytes(directory.resolve("server-templates/vanilla-box.json")));
-		}
+		JsonObject saved = JsonParser.parseString(Files.readString(main)).getAsJsonObject();
+		assertEquals(limit, saved.get("friendHudLimit").getAsInt());
+		assertEquals(marriageEnabled, saved.get("marriageGuiEnabled").getAsBoolean());
+		var reloaded = ConfigManager.load(main).config();
+		assertEquals(limit, reloaded.friendHudLimit);
+		assertEquals(marriageEnabled, reloaded.marriageGuiEnabled);
+		assertArrayEquals(before, Files.readAllBytes(template));
 	}
 
 	@Test

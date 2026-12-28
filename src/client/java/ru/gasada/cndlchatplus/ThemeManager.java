@@ -54,8 +54,15 @@ public final class ThemeManager {
 			current = UiTheme.defaults();
 			return writeActive(id);
 		}
-		current = ThemeLoader.load(file, UiTheme.defaults());
+		current = loadSelected(file);
 		return writeActive(id);
+	}
+
+	private static UiTheme loadSelected(Path file) {
+		UiTheme theme = ThemeLoader.load(file, UiTheme.defaults());
+		// Existing installations retain the original bundled file on disk.
+		return file.getFileName().toString().equals("default.json") && theme.equals(UiTheme.legacyDefault())
+				? UiTheme.defaults() : theme;
 	}
 
 	public static void reload() {
@@ -76,7 +83,7 @@ public final class ThemeManager {
 			current = UiTheme.defaults();
 			return;
 		}
-		current = ThemeLoader.load(file, UiTheme.defaults());
+		current = loadSelected(file);
 	}
 
 	public static List<UiTheme.Meta> available() {

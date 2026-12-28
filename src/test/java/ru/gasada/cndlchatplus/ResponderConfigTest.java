@@ -16,12 +16,14 @@ import com.google.gson.GsonBuilder;
 import org.junit.jupiter.api.Test;
 
 final class ResponderConfigTest {
+	private final Gson gson = new GsonBuilder().serializeNulls().create();
+
 	@Test
 	void timestampColorDefaultsSanitizesCopiesAndRoundTrips() {
-		Gson gson = new Gson();
+		Gson defaultGson = new Gson();
 		for (String json : List.of("{}", "{\"chatTimestampColor\":null}",
 				"{\"chatTimestampColor\":\"UNKNOWN\"}", "{\"chatTimestampColor\":\"BOLD\"}")) {
-			ResponderConfig config = ResponderConfigJson.read(gson, json);
+			ResponderConfig config = ResponderConfigJson.read(defaultGson, json);
 			config.sanitize();
 			assertEquals(net.minecraft.ChatFormatting.GRAY, config.chatTimestampColor);
 		}
@@ -31,7 +33,7 @@ final class ResponderConfigTest {
 		copy.applyGlobalSettingsFrom(config);
 		assertEquals(net.minecraft.ChatFormatting.RED, copy.chatTimestampColor);
 		assertEquals(net.minecraft.ChatFormatting.RED,
-				ResponderConfigJson.read(gson, gson.toJson(copy)).chatTimestampColor);
+				ResponderConfigJson.read(defaultGson, defaultGson.toJson(copy)).chatTimestampColor);
 	}
 
 	@Test
@@ -78,7 +80,6 @@ final class ResponderConfigTest {
 
 	@Test
 	void friendHudLimitMissingNullRangeCopyAndRoundTripRemainCompatible() {
-		Gson gson = new GsonBuilder().serializeNulls().create();
 		ResponderConfig missing = ResponderConfigJson.read(gson, "{}");
 		ResponderConfig explicitNull = ResponderConfigJson.read(gson, "{\"friendHudLimit\":null}");
 		assertEquals(15, missing.friendHudLimit);
@@ -96,15 +97,13 @@ final class ResponderConfigTest {
 			ResponderConfig target = new ResponderConfig();
 			target.applyGlobalSettingsFrom(source);
 			assertEquals(expected, target.friendHudLimit);
-			ResponderConfig restored = ResponderConfigJson.read(gson, gson.toJson(target));
-			restored.sanitize();
+			ResponderConfig restored = roundTrip(target);
 			assertEquals(expected, restored.friendHudLimit);
 		}
 	}
 
 	@Test
 	void marriageGuiMissingNullFalseCopyAndRoundTripRemainCompatible() {
-		Gson gson = new GsonBuilder().serializeNulls().create();
 		ResponderConfig missing = ResponderConfigJson.read(gson, "{}");
 		ResponderConfig explicitNull = ResponderConfigJson.read(gson, "{\"marriageGuiEnabled\":null}");
 		ResponderConfig disabled = ResponderConfigJson.read(gson, "{\"marriageGuiEnabled\":false}");
@@ -120,8 +119,7 @@ final class ResponderConfigTest {
 		ResponderConfig target = new ResponderConfig();
 		target.applyGlobalSettingsFrom(disabled);
 		assertFalse(target.marriageGuiEnabled);
-		ResponderConfig restored = ResponderConfigJson.read(gson, gson.toJson(target));
-		restored.sanitize();
+		ResponderConfig restored = roundTrip(target);
 		assertFalse(restored.marriageGuiEnabled);
 		target.applyGlobalSettingsFrom(explicitNull);
 		assertTrue(target.marriageGuiEnabled);
@@ -158,7 +156,6 @@ final class ResponderConfigTest {
 
 	@Test
 	void customTabsMissingNullEmptyLegacyCopyAndRoundTripRemainCompatible() {
-		Gson gson = new GsonBuilder().serializeNulls().create();
 		ResponderConfig missing = ResponderConfigJson.read(gson, "{}");
 		ResponderConfig explicitNull = ResponderConfigJson.read(gson, "{\"customChatTabs\":null}");
 		ResponderConfig explicitEmpty = ResponderConfigJson.read(gson, "{\"customChatTabs\":[]}");
@@ -185,14 +182,12 @@ final class ResponderConfigTest {
 		missing.customChatTabs.getFirst().name = "Changed";
 		assertEquals("ГС чат", target.customChatTabs.getFirst().name);
 
-		ResponderConfig restored = ResponderConfigJson.read(gson, gson.toJson(target));
-		restored.sanitize();
+		ResponderConfig restored = roundTrip(target);
 		assertEquals(gson.toJson(target.customChatTabs), gson.toJson(restored.customChatTabs));
 	}
 
 	@Test
 	void tolerantJsonSkipsMalformedCustomTabsWithoutLosingGlobalOrAutomationFields() {
-		Gson gson = new GsonBuilder().serializeNulls().create();
 		ResponderConfig config = ResponderConfigJson.read(gson, """
 				{
 				  "enabled": false,
@@ -221,7 +216,6 @@ final class ResponderConfigTest {
 
 	@Test
 	void tolerantJsonKeepsOnlyStringHiddenTabsWithoutLosingGlobalOrAutomationFields() {
-		Gson gson = new GsonBuilder().serializeNulls().create();
 		ResponderConfig config = ResponderConfigJson.read(gson, """
 				{
 				  "enabled": false,
@@ -242,7 +236,6 @@ final class ResponderConfigTest {
 
 	@Test
 	void hiddenBuiltInsMissingNullAndEmptyRetainDistinctJsonSemantics() {
-		Gson gson = new GsonBuilder().serializeNulls().create();
 		ResponderConfig missing = ResponderConfigJson.read(gson, "{}");
 		ResponderConfig explicitNull = ResponderConfigJson.read(gson, "{\"hiddenBuiltInTabs\":null}");
 		ResponderConfig explicitEmpty = ResponderConfigJson.read(gson, "{\"hiddenBuiltInTabs\":[]}");
@@ -350,19 +343,16 @@ final class ResponderConfigTest {
 
 	@Test
 	void chatTabTextScalePercentRoundTripsThroughCompatibleJsonReader() {
-		Gson gson = new GsonBuilder().serializeNulls().create();
 		ResponderConfig source = new ResponderConfig();
 		source.chatTabTextScalePercent = 135;
 
-		ResponderConfig restored = ResponderConfigJson.read(gson, gson.toJson(source));
-		restored.sanitize();
+		ResponderConfig restored = roundTrip(source);
 
 		assertEquals(135, restored.chatTabTextScalePercent);
 	}
 
 	@Test
 	void legacyTabTextSizePresetsInitializeCustomPercentage() {
-		Gson gson = new GsonBuilder().serializeNulls().create();
 		ResponderConfig restored = ResponderConfigJson.read(gson, "{\"chatTabTextSize\":\"LARGE\"}");
 
 		restored.sanitize();
@@ -388,13 +378,11 @@ final class ResponderConfigTest {
 
 	@Test
 	void chatBindsRoundTripThroughCompatibleJsonReader() {
-		Gson gson = new GsonBuilder().serializeNulls().create();
 		ResponderConfig source = new ResponderConfig();
 		source.chatBinds = List.of(new ChatBind(PlatformInput.KEY_F6, true, false, true, "command"));
 		source.whitenBlackNames = false;
 
-		ResponderConfig restored = ResponderConfigJson.read(gson, gson.toJson(source));
-		restored.sanitize();
+		ResponderConfig restored = roundTrip(source);
 
 		assertEquals(PlatformInput.KEY_F6, restored.chatBinds.getFirst().keyCode);
 		assertTrue(restored.chatBinds.getFirst().control);
@@ -406,20 +394,16 @@ final class ResponderConfigTest {
 
 	@Test
 	void compatibleJsonPreservesConfiguredHistoryLimit() {
-		Gson gson = new GsonBuilder().serializeNulls().create();
 		ResponderConfig source = new ResponderConfig();
 		source.chatHistoryLimit = 750;
 
-		ResponderConfig restored = ResponderConfigJson.read(gson, gson.toJson(source));
-		restored.sanitize();
+		ResponderConfig restored = roundTrip(source);
 
 		assertEquals(750, restored.chatHistoryLimit);
 	}
 
 	@Test
 	void storageVersionKeepsMissingAndExplicitNullAsPreV1() {
-		Gson gson = new GsonBuilder().serializeNulls().create();
-
 		ResponderConfig missing = ResponderConfigJson.read(gson, "{\"unknownFuture\":true}");
 		ResponderConfig explicitNull = ResponderConfigJson.read(gson, "{\"storageVersion\":null}");
 		missing.sanitize();
@@ -515,7 +499,6 @@ final class ResponderConfigTest {
 		config.privateReplyCommand = "/odd reply";
 		List<ReplyRule> rules = config.rules;
 		List<PeriodicMessageConfig> periodic = config.periodicMessages;
-		Gson gson = new GsonBuilder().serializeNulls().create();
 		String before = gson.toJson(config);
 
 		config.sanitize();
@@ -597,7 +580,6 @@ final class ResponderConfigTest {
 
 	@Test
 	void tolerantJsonSkipsMalformedAlertsWithoutLosingAutomationBridge() {
-		Gson gson = new GsonBuilder().serializeNulls().create();
 		ResponderConfig config = ResponderConfigJson.read(gson, """
 				{
 				  "enabled": false,
@@ -624,14 +606,12 @@ final class ResponderConfigTest {
 
 	@Test
 	void alertRulesRoundTripExactly() {
-		Gson gson = new GsonBuilder().serializeNulls().create();
 		ResponderConfig source = new ResponderConfig();
 		source.chatAlertsEnabled = false;
 		source.chatAlertRules.add(new ChatAlertRule("stable", "Regex", false, ChatAlertMatchType.REGEX,
 				"^тест$", ChatAlertChannel.CLAN, false, true, 42));
 
-		ResponderConfig restored = ResponderConfigJson.read(gson, gson.toJson(source));
-		restored.sanitize();
+		ResponderConfig restored = roundTrip(source);
 
 		assertFalse(restored.chatAlertsEnabled);
 		assertEquals(gson.toJson(source.chatAlertRules), gson.toJson(restored.chatAlertRules));
@@ -640,5 +620,10 @@ final class ResponderConfigTest {
 	@SafeVarargs
 	private static <T> ArrayList<T> mutableList(T... values) {
 		return new ArrayList<>(java.util.Arrays.asList(values));
+	}
+	private ResponderConfig roundTrip(ResponderConfig source) {
+		ResponderConfig restored = ResponderConfigJson.read(gson, gson.toJson(source));
+		restored.sanitize();
+		return restored;
 	}
 }

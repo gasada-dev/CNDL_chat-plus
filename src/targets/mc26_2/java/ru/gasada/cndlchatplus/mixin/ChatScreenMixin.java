@@ -61,7 +61,7 @@ public abstract class ChatScreenMixin {
 					screen.width, screen.height, mouseX, mouseY, Minecraft.getInstance());
 		}
 		ChatTabBar.renderSearchHint(compat, Minecraft.getInstance().font,
-				CndlChatPlusClient.CHAT_SEARCH, screen.height, Minecraft.getInstance());
+				CndlChatPlusClient.CHAT_SEARCH, screen.height, mouseX, mouseY, Minecraft.getInstance());
 		ChatTabBar.renderBookmarks(compat, Minecraft.getInstance().font,
 				screen.width, screen.height, mouseX, mouseY, Minecraft.getInstance());
 		gasada$contextMenu.render(compat, mouseX, mouseY, Minecraft.getInstance());
@@ -106,6 +106,13 @@ public abstract class ChatScreenMixin {
 			return;
 		}
 		if (event.button() == InputConstants.MOUSE_BUTTON_LEFT) {
+			ChatSearchState search = CndlChatPlusClient.CHAT_SEARCH;
+			if (gasada$searchBox != null && ChatTabBar.hitSearchHint(search, Minecraft.getInstance().font,
+					ChatTabBar.searchBoxY(Minecraft.getInstance(), screen.height), event.x(), event.y())) {
+				gasada$openSearch(screen, search);
+				cir.setReturnValue(true);
+				return;
+			}
 			gasada$startSelection(event.x(), event.y(), screen.height);
 		}
 		ChatTabController tabs = CndlChatPlusClient.CHAT_TABS;
@@ -159,10 +166,7 @@ public abstract class ChatScreenMixin {
 		}
 		Screen screen = (Screen) (Object) this;
 		if (event.key() == PlatformInput.nativeF() && event.hasControlDown()) {
-			search.activate();
-			gasada$searchBox.setVisible(true);
-			screen.setFocused(gasada$searchBox);
-			gasada$searchBox.setFocused(true);
+			gasada$openSearch(screen, search);
 			cir.setReturnValue(true);
 			return;
 		}
@@ -192,6 +196,13 @@ public abstract class ChatScreenMixin {
 			search.clear();
 			gasada$refreshChat();
 		}
+	}
+
+	private void gasada$openSearch(Screen screen, ChatSearchState search) {
+		search.activate();
+		gasada$searchBox.setVisible(true);
+		screen.setFocused(gasada$searchBox);
+		gasada$searchBox.setFocused(true);
 	}
 
 	private void gasada$closeSearch(Screen screen) {

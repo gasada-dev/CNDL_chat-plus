@@ -95,12 +95,21 @@ targets.each { projectName, target ->
 				loader_constraint: ">=${rootProject.loader_version}",
 				minecraft_constraint: target.minecraftConstraint,
 				java_constraint: target.javaConstraint,
-				fabric_api_constraint: target.fabricApiConstraint,
-				owo_depends: target.owoLib ? ',\n\t\t"owo": ">=0.13.0"' : ''
+				fabric_api_constraint: target.fabricApiConstraint
 			]
 			inputs.properties values
 			filesMatching('fabric.mod.json') {
 				expand values
+			}
+			if (target.owoLib) {
+				def owoConstraint = '>=0.13.0'
+				inputs.property 'owoConstraint', owoConstraint
+				doLast {
+					def metadata = new File(destinationDir, 'fabric.mod.json')
+					def mod = new groovy.json.JsonSlurper().parse(metadata, 'UTF-8')
+					mod.depends.owo = owoConstraint
+					metadata.setText(groovy.json.JsonOutput.toJson(mod), 'UTF-8')
+				}
 			}
 		}
 
@@ -139,6 +148,24 @@ targets.each { projectName, target ->
 
 tasks.register('test') {
 	dependsOn ':mc1_21_11:test', ':mc26_2:test', ':mc26_3:test'
+}
+
+// Fabric Hot Reload 1.0.1 discovers projects by build/resources/main/fabric.mod.json.
+// Only expose 26.3 to the instance watcher, and only after compilation succeeds.
+tasks.register('hotReload', Sync) {
+	group = 'fabric'
+	description = 'Stage the 26.3 client for Fabric Hot Reload.'
+	def client = project(':mc26_3').sourceSets.client
+	dependsOn ':mc26_3:clientClasses'
+	into layout.buildDirectory.dir('hotreload/mc26_3/build')
+	from(client.output.classesDirs) { into 'classes/java/client' }
+	from(client.output.resourcesDir) { into 'resources/main' }
+	// A game launched after the previous build still needs a change event on request.
+	outputs.upToDateWhen { false }
+	doLast {
+		def entry = new File(destinationDir, 'classes/java/client/ru/gasada/cndlchatplus/CndlChatPlusClient.class')
+		java.nio.file.Files.setLastModifiedTime(entry.toPath(), java.nio.file.attribute.FileTime.fromMillis(System.currentTimeMillis()))
+	}
 }
 
 tasks.register('assembleRelease', Sync) {

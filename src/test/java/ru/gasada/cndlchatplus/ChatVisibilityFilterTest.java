@@ -8,6 +8,17 @@ import org.junit.jupiter.api.Test;
 
 final class ChatVisibilityFilterTest {
 	@Test
+	void blacklistExamplesMatchSubstringsAndRespectWildcardOrder() {
+		VanillaBoxConfig config = vanillaBoxConfig();
+		config.mutedWords.add("спам");
+		config.mutedWords.add("куплю*дом");
+		var filter = filterFor(config);
+		assertFalse(filter.decide("антиСПАМ").visible());
+		assertFalse(filter.decide("Куплю большой дом").visible());
+		assertTrue(filter.decide("Дом куплю завтра").visible());
+	}
+
+	@Test
 	void disabledDiscordIsHiddenBeforeMutedWordEvaluation() {
 		VanillaBoxConfig config = vanillaBoxConfig();
 		config.mutedWords.add("");

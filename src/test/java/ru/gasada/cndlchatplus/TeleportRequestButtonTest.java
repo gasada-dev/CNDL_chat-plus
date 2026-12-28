@@ -21,8 +21,7 @@ final class TeleportRequestButtonTest {
 		config.commands.acceptTeleport = "tpaccept";
 		ParserSettings.applyTeleportDefaults(config.parsers);
 		runtime.activate(config);
-		ServerCommandService commands = new ServerCommandService(runtime,
-				new OutgoingChatService(new ConnectedTransport(), ignored -> { }));
+		ServerCommandService commands = commands(runtime, new ConnectedTransport());
 		TeleportRequestButton button = new TeleportRequestButton(runtime, commands, () -> now[0]);
 
 		button.handleMessage("[Player head] meowfedron просит телепортироваться к вам.");
@@ -38,8 +37,7 @@ final class TeleportRequestButtonTest {
 		VanillaBoxRuntime runtime = new VanillaBoxRuntime(new RuntimeResetCoordinator());
 		VanillaBoxConfig config = VanillaBoxConfig.empty();
 		runtime.activate(config);
-		ServerCommandService commands = new ServerCommandService(runtime,
-				new OutgoingChatService(new ConnectedTransport(), ignored -> { }));
+		ServerCommandService commands = commands(runtime, new ConnectedTransport());
 		TeleportRequestButton button = new TeleportRequestButton(runtime, commands, () -> 1_000L);
 
 		button.handleMessage("Player просит телепортироваться к вам.");
@@ -58,12 +56,8 @@ final class TeleportRequestButtonTest {
 	void schedulesOneShulkerSoundPerRequest() {
 		AtomicInteger sounds = new AtomicInteger();
 		VanillaBoxRuntime runtime = new VanillaBoxRuntime(new RuntimeResetCoordinator());
-		VanillaBoxConfig config = VanillaBoxConfig.empty();
-		config.commands = ServerCommandSettings.vanillaBoxDefaults();
-		config.parsers = ParserSettings.vanillaBoxDefaults();
-		runtime.activate(config);
-		ServerCommandService commands = new ServerCommandService(runtime,
-				new OutgoingChatService(new ConnectedTransport(), ignored -> { }));
+		runtime.activate(teleportConfig());
+		ServerCommandService commands = commands(runtime, new ConnectedTransport());
 		TeleportRequestButton button = new TeleportRequestButton(
 				runtime, commands, () -> 1_000L, sounds::incrementAndGet);
 
@@ -78,12 +72,8 @@ final class TeleportRequestButtonTest {
 	void disabledRequestSoundKeepsManualButton() {
 		AtomicInteger sounds = new AtomicInteger();
 		VanillaBoxRuntime runtime = new VanillaBoxRuntime(new RuntimeResetCoordinator());
-		VanillaBoxConfig config = VanillaBoxConfig.empty();
-		config.commands = ServerCommandSettings.vanillaBoxDefaults();
-		config.parsers = ParserSettings.vanillaBoxDefaults();
-		runtime.activate(config);
-		ServerCommandService commands = new ServerCommandService(runtime,
-				new OutgoingChatService(new ConnectedTransport(), ignored -> { }));
+		runtime.activate(teleportConfig());
+		ServerCommandService commands = commands(runtime, new ConnectedTransport());
 		TeleportRequestButton button = new TeleportRequestButton(
 				runtime, commands, () -> 1_000L, sounds::incrementAndGet, () -> false);
 
@@ -97,16 +87,13 @@ final class TeleportRequestButtonTest {
 	@Test
 	void automaticallyAcceptsRequestsAllowedByEachModeWithoutShowingButton() {
 		VanillaBoxRuntime runtime = new VanillaBoxRuntime(new RuntimeResetCoordinator());
-		VanillaBoxConfig config = VanillaBoxConfig.empty();
-		config.commands = ServerCommandSettings.vanillaBoxDefaults();
-		config.parsers = ParserSettings.vanillaBoxDefaults();
+		VanillaBoxConfig config = teleportConfig();
 		config.friends.addAll(List.of("Alice", "Bob"));
 		config.teleportAutoAcceptMode = TeleportAutoAcceptMode.SELECTED_FRIENDS;
 		config.teleportAutoAcceptFriends.add("Alice");
 		runtime.activate(config);
 		ConnectedTransport transport = new ConnectedTransport();
-		ServerCommandService commands = new ServerCommandService(runtime,
-				new OutgoingChatService(transport, ignored -> { }));
+		ServerCommandService commands = commands(runtime, transport);
 		TeleportRequestButton button = new TeleportRequestButton(runtime, commands, () -> 1_000L);
 
 		button.handleMessage("Bob просит телепортироваться к вам.");
@@ -133,14 +120,11 @@ final class TeleportRequestButtonTest {
 	@Test
 	void queuesFiveShowsThreeAndAcceptsSpecificPlayerWithoutLosingOthers() {
 		VanillaBoxRuntime runtime = new VanillaBoxRuntime(new RuntimeResetCoordinator());
-		VanillaBoxConfig config = VanillaBoxConfig.empty();
-		config.commands = ServerCommandSettings.vanillaBoxDefaults();
-		config.parsers = ParserSettings.vanillaBoxDefaults();
-		runtime.activate(config);
+		runtime.activate(teleportConfig());
 		ConnectedTransport transport = new ConnectedTransport();
 		long[] now = {1_000L};
 		TeleportRequestButton button = new TeleportRequestButton(runtime,
-				new ServerCommandService(runtime, new OutgoingChatService(transport, ignored -> { })), () -> now[0]);
+				commands(runtime, transport), () -> now[0]);
 		for (String player : List.of("One", "Two", "Three", "Four", "Five")) {
 			button.handleMessage(player + " просит телепортироваться к вам.");
 		}
@@ -166,10 +150,7 @@ final class TeleportRequestButtonTest {
 	@Test
 	void keepsCardUntilTransportSendsAndOnDeferredFailure() {
 		VanillaBoxRuntime runtime = new VanillaBoxRuntime(new RuntimeResetCoordinator());
-		VanillaBoxConfig config = VanillaBoxConfig.empty();
-		config.commands = ServerCommandSettings.vanillaBoxDefaults();
-		config.parsers = ParserSettings.vanillaBoxDefaults();
-		runtime.activate(config);
+		runtime.activate(teleportConfig());
 		List<Runnable> queued = new ArrayList<>();
 		List<String> sent = new ArrayList<>();
 		boolean[] connected = {true};
@@ -200,15 +181,12 @@ final class TeleportRequestButtonTest {
 	@Test
 	void failedAutomaticAcceptFallsBackToManualButton() {
 		VanillaBoxRuntime runtime = new VanillaBoxRuntime(new RuntimeResetCoordinator());
-		VanillaBoxConfig config = VanillaBoxConfig.empty();
-		config.commands = ServerCommandSettings.vanillaBoxDefaults();
-		config.parsers = ParserSettings.vanillaBoxDefaults();
+		VanillaBoxConfig config = teleportConfig();
 		config.teleportAutoAcceptMode = TeleportAutoAcceptMode.EVERYONE;
 		runtime.activate(config);
 		ConnectedTransport transport = new ConnectedTransport();
 		transport.connected = false;
-		ServerCommandService commands = new ServerCommandService(runtime,
-				new OutgoingChatService(transport, ignored -> { }));
+		ServerCommandService commands = commands(runtime, transport);
 		TeleportRequestButton button = new TeleportRequestButton(runtime, commands, () -> 1_000L);
 
 		button.handleMessage("Player просит телепортироваться к вам.");
@@ -224,6 +202,17 @@ final class TeleportRequestButtonTest {
 			assertTrue(new String(stream.readAllBytes(), StandardCharsets.UTF_8)
 					.contains("minecraft:entity/shulker/ambient4"));
 		}
+	}
+
+	private static VanillaBoxConfig teleportConfig() {
+		VanillaBoxConfig config = VanillaBoxConfig.empty();
+		config.commands = ServerCommandSettings.vanillaBoxDefaults();
+		config.parsers = ParserSettings.vanillaBoxDefaults();
+		return config;
+	}
+
+	private static ServerCommandService commands(VanillaBoxRuntime runtime, OutgoingChatService.Transport transport) {
+		return new ServerCommandService(runtime, new OutgoingChatService(transport, ignored -> { }));
 	}
 
 	private static final class ConnectedTransport implements OutgoingChatService.Transport {

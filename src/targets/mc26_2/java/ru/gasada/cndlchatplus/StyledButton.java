@@ -7,6 +7,9 @@ import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.network.chat.Component;
 
 class StyledButton extends Button {
+	private long lastFrame;
+	private float highlight;
+
 	protected StyledButton(int x, int y, int width, int height, Component message, OnPress onPress) {
 		super(x, y, width, height, message, onPress, DEFAULT_NARRATION);
 	}
@@ -17,14 +20,16 @@ class StyledButton extends Button {
 
 	@Override
 	protected void extractContents(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float delta) {
-		boolean highlighted = active && isHovered();
-		new CompatGraphics(graphics).roundedRect(getX(), getY(), getX() + getWidth(), getY() + getHeight(),
-				ThemeTokens.safeRadiusSmall(), ThemeTokens.safeBorderWidth(),
-				highlighted ? ThemeTokens.accent() : ThemeTokens.border(),
-				highlighted ? ThemeTokens.surfaceHover() : ThemeTokens.surfaceSecondary());
-		int color = active ? ThemeTokens.text() : ThemeTokens.textMuted();
-		graphics.centeredText(Minecraft.getInstance().font, getMessage(),
-				getX() + getWidth() / 2, getY() + (getHeight() - 8) / 2, color);
+		drawButton(new CompatGraphics(graphics));
+	}
+
+	void drawButton(CompatGraphics graphics) {
+		long now = System.nanoTime();
+		float step = lastFrame == 0 ? 0 : (now - lastFrame) / 120_000_000F;
+		lastFrame = now;
+		boolean highlighted = active && (isHovered() || isFocused());
+		highlight = Math.clamp(highlight + (highlighted ? step : -step), 0F, 1F);
+		ScreenChrome.drawButton(graphics, Minecraft.getInstance().font, this, highlight);
 	}
 
 	static final class Builder {

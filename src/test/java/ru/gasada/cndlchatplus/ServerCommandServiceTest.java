@@ -35,6 +35,8 @@ final class ServerCommandServiceTest {
 		assertTrue(commands.pay("Player_1", "10,25").success());
 		assertTrue(commands.call("Player_1").success());
 		assertTrue(commands.mail("Player_1", "offline hello").success());
+		assertTrue(commands.readMail().success());
+		assertTrue(commands.clearMail().success());
 		assertTrue(commands.acceptTeleport().success());
 		assertTrue(commands.addToProtection("Player_1").success());
 		assertTrue(commands.removeFromProtection("Player_1").success());
@@ -54,6 +56,8 @@ final class ServerCommandServiceTest {
 				"pay Player_1 10.25",
 				"call Player_1",
 				"mail send Player_1 offline hello",
+				"mail read",
+				"mail clear",
 				"tpaccept",
 				"ps add Player_1",
 				"ps remove Player_1",
@@ -65,6 +69,25 @@ final class ServerCommandServiceTest {
 				"marry kiss",
 				"marry home",
 				"marry tp"), transport.commands);
+	}
+
+	@Test
+	void mailboxActionsRequireStandardMailAndLiveConnection() {
+		transport.connected = false;
+		assertFalse(commands.readMail().success());
+		assertFalse(commands.clearMail().success());
+		transport.connected = true;
+		runtime.clear();
+		assertFalse(commands.readMail().success());
+		assertFalse(commands.clearMail().success());
+		var config = VanillaBoxConfig.empty();
+		config.commands = ServerCommandSettings.vanillaBoxDefaults();
+		config.commands.mail = "letter {player} {message}";
+		runtime.activate(config);
+		assertFalse(commands.readMail().success());
+		assertFalse(commands.clearMail().success());
+		assertTrue(transport.commands.isEmpty());
+		assertTrue(transport.chats.isEmpty());
 	}
 
 	@Test

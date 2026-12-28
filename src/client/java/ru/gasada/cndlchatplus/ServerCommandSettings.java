@@ -1,6 +1,7 @@
 package ru.gasada.cndlchatplus;
 
 public final class ServerCommandSettings {
+	static final String STANDARD_MAIL = "mail send {player} {message}";
 	public String ignorePlayer = "";
 	public String lookupFriend = "";
 	public String privateMessage = "";
@@ -29,7 +30,7 @@ public final class ServerCommandSettings {
 		settings.privateMessage = "w {player} {message}";
 		settings.pay = "pay {player} {amount}";
 		settings.call = "call {player}";
-		settings.mail = "mail send {player} {message}";
+		settings.mail = STANDARD_MAIL;
 		settings.acceptTeleport = "tpaccept";
 		settings.protectionAdd = "ps add {player}";
 		settings.protectionRemove = "ps remove {player}";

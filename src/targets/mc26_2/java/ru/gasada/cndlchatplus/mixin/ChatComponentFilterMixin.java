@@ -35,6 +35,8 @@ public abstract class ChatComponentFilterMixin implements ChatMessageUnderMouseA
 				|| CndlChatPlusClient.CHAT_SEARCH != null
 				&& !CndlChatPlusClient.CHAT_SEARCH.matches(message.content().getString())) {
 			ci.cancel();
+		} else if (((ChatTabFilterAccess) this).gasada$deferDisplay()) {
+			ci.cancel();
 		}
 	}
 

@@ -19,8 +19,8 @@ Sources JAR и обычные CI artifacts в release не попадают.
    раздел версии в `CHANGELOG.md` и краткий список текущей версии в `UPDATE_NOTES.md`.
 3. Выполнить сценарии `docs/MANUAL_TESTS.md` в отдельном профиле Prism Launcher с
    backup config.
-4. Убедиться, что в корне репозитория нет JAR: источником загрузки является только
-   asset GitHub Release.
+4. Убедиться, что в корне репозитория нет JAR: для Modrinth используются только
+   сборки из `build/release/`.
 5. Убедиться, что `UPDATE_NOTES.md` непустой, не превышает 4096 байт и содержит только
    актуальные пользовательские изменения текущей версии.
 
@@ -38,7 +38,7 @@ git diff --check
 - JUnit отсутствует в runtimeClasspath и внутри JAR;
 - старый `gasada-chat-responder.json` копируется в `cndl-chat-plus.json` и мигрирует с backup в `Vanilla-box`;
 - legacy rules/periodic/reply fields сохраняются после load/save/copy и остаются inert для миграции CNDL_toolkit;
-- bundled template JSON находится внутри JAR, пользовательские config/log/tmp не попали;
+- в JAR есть шесть встроенных тем, нет серверного каталога, `vanilla-box.json` и пользовательских config/log/tmp (см. `docs/CONFIG.md`);
 - при недоступности player-profile API server lookup сохраняет named fields из active template;
 - tag будет иметь точное имя `v<mod_version>`.
 
@@ -66,7 +66,16 @@ git push origin v<mod_version>
 `v<mod_version>`, один из трёх JAR отсутствует или тесты не прошли, release не создаётся.
 
 После завершения открыть `https://github.com/gasada-dev/CNDL_chat-plus/releases/latest`
-и проверить все три asset. `UpdateChecker` использует этот же latest release через GitHub REST API;
-release body берётся из `UPDATE_NOTES.md`, а полная ссылка ведёт на файл точного тега.
-Отдельный `version.json` больше не используется. Автоматической установки обновления в
-папку mods нет: пользователь подтверждает открытие ссылки и скачивает JAR сам.
+и проверить все три asset.
+
+## Modrinth
+
+Для каждой версии Minecraft опубликуйте отдельный стабильный релиз Fabric с номером
+`mod_version`, соответствующим основным JAR из `build/release/` и обязательной зависимостью
+Fabric API. В changelog скопируйте `UPDATE_NOTES.md`. Проверьте все три файла на
+[странице версий](https://modrinth.com/mod/cndl_chat-plus/versions).
+
+С 2.0.0 `UpdateChecker` выбирает самый новый опубликованный стабильный релиз Modrinth
+для текущей версии Minecraft и Fabric по номеру версии и имени основного JAR.
+Текст берётся из changelog. Кнопки открывают Modrinth после подтверждения,
+автоматической установки нет. GitHub Release нужен только старым клиентам.

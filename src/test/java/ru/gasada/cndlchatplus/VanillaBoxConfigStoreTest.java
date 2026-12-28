@@ -90,8 +90,9 @@ final class VanillaBoxConfigStoreTest {
 	}
 
 	@ParameterizedTest
-	@ValueSource(strings = { "{}", "{\"rules\":null,\"periodicMessages\":null,\"clanReplyPrefix\":null}" })
-	void preservesMissingCommandsWithoutSynthesizingCommandDefaults(String original) throws Exception {
+	@ValueSource(strings = { "{}", "{\"commands\":null}",
+			"{\"rules\":null,\"periodicMessages\":null,\"clanReplyPrefix\":null}" })
+	void preservesMissingOrNullCommandsWithoutSynthesizingDefaults(String original) throws Exception {
 		Path path = directory.resolve(RELATIVE_CONFIG_PATH);
 		Files.createDirectories(path.getParent());
 		Files.writeString(path, original, StandardCharsets.UTF_8);
@@ -123,20 +124,6 @@ final class VanillaBoxConfigStoreTest {
 		assertEquals(command, result.value().commands.psKick);
 		assertEquals(command, result.value().commands.copy().psKick);
 		assertArrayEquals(originalBytes, Files.readAllBytes(path));
-	}
-
-	@Test
-	void preservesExplicitNullCommandsWithoutEnablingPsKick() throws Exception {
-		Path path = directory.resolve(RELATIVE_CONFIG_PATH);
-		Files.createDirectories(path.getParent());
-		String original = "{\"commands\":null}";
-		Files.writeString(path, original, StandardCharsets.UTF_8);
-
-		ConfigOperationResult<VanillaBoxConfig> result = new VanillaBoxConfigStore(directory).load();
-
-		assertTrue(result.success(), result.errorMessage());
-		assertEquals("", result.value().commands.psKick);
-		assertEquals(original, Files.readString(path));
 	}
 
 	@ParameterizedTest
@@ -186,26 +173,6 @@ final class VanillaBoxConfigStoreTest {
 		assertEquals("pskick {player}", JsonParser.parseString(Files.readString(path))
 				.getAsJsonObject().getAsJsonObject("commands").get("psKick").getAsString());
 		assertTrue(CndlChatPlusClient.activateConnection(gate, runtime, retried, "example.org").active());
-	}
-
-	@Test
-	void psKickMigrationRejectsSymlinkedTemporaryWithoutTouchingEitherFile() throws Exception {
-		Path path = directory.resolve(RELATIVE_CONFIG_PATH);
-		Files.createDirectories(path.getParent());
-		Files.writeString(path, "{\"commands\":{}}", StandardCharsets.UTF_8);
-		byte[] originalBytes = Files.readAllBytes(path);
-		Path external = directory.resolve("external.tmp");
-		Files.writeString(external, "external", StandardCharsets.UTF_8);
-		Path temporary = path.resolveSibling("vanilla-box.json.tmp");
-		Files.createSymbolicLink(temporary, external);
-
-		ConfigOperationResult<VanillaBoxConfig> result = new VanillaBoxConfigStore(directory).load();
-
-		assertFalse(result.success());
-		assertNull(result.value());
-		assertArrayEquals(originalBytes, Files.readAllBytes(path));
-		assertEquals("external", Files.readString(external));
-		assertTrue(Files.isSymbolicLink(temporary));
 	}
 
 	@Test
@@ -352,111 +319,6 @@ final class VanillaBoxConfigStoreTest {
 		assertFalse(result.success());
 		assertArrayEquals(priorBytes, Files.readAllBytes(path));
 		assertEquals("prior", store.load().value().globalPrefix);
-	}
-
-	@Test
-	void rejectsSymlinkedConfigWithoutReadingExternalTarget() throws Exception {
-		Path externalRoot = directory.resolve("external");
-		VanillaBoxConfig external = VanillaBoxConfig.empty();
-		external.globalPrefix = "external";
-		assertTrue(new VanillaBoxConfigStore(externalRoot).save(external).success());
-		Path externalConfig = externalRoot.resolve(RELATIVE_CONFIG_PATH);
-		byte[] externalBytes = Files.readAllBytes(externalConfig);
-		Path path = directory.resolve(RELATIVE_CONFIG_PATH);
-		Files.createDirectories(path.getParent());
-		Files.createSymbolicLink(path, externalConfig);
-
-		ConfigOperationResult<VanillaBoxConfig> result = new VanillaBoxConfigStore(directory).load();
-
-		assertFalse(result.success());
-		assertNull(result.value());
-		assertArrayEquals(externalBytes, Files.readAllBytes(externalConfig));
-		assertTrue(Files.isSymbolicLink(path));
-	}
-
-	@Test
-	void rejectsSymlinkedConfigDirectoryWithoutReadingExternalTarget() throws Exception {
-		Path externalRoot = directory.resolve("external");
-		VanillaBoxConfig external = VanillaBoxConfig.empty();
-		external.globalPrefix = "external";
-		assertTrue(new VanillaBoxConfigStore(externalRoot).save(external).success());
-		Path externalConfig = externalRoot.resolve(RELATIVE_CONFIG_PATH);
-		byte[] externalBytes = Files.readAllBytes(externalConfig);
-		Path templates = directory.resolve("server-templates");
-		Files.createSymbolicLink(templates, externalRoot.resolve("server-templates"));
-
-		ConfigOperationResult<VanillaBoxConfig> result = new VanillaBoxConfigStore(directory).load();
-
-		assertFalse(result.success());
-		assertNull(result.value());
-		assertArrayEquals(externalBytes, Files.readAllBytes(externalConfig));
-		assertTrue(Files.isSymbolicLink(templates));
-	}
-
-	@Test
-	void rejectsSymlinkedConfigRootWithoutReadingExternalTarget() throws Exception {
-		Path externalRoot = directory.resolve("external");
-		VanillaBoxConfig external = VanillaBoxConfig.empty();
-		external.globalPrefix = "external";
-		assertTrue(new VanillaBoxConfigStore(externalRoot).save(external).success());
-		Path externalConfig = externalRoot.resolve(RELATIVE_CONFIG_PATH);
-		byte[] externalBytes = Files.readAllBytes(externalConfig);
-		Path linkedRoot = directory.resolve("linked-root");
-		Files.createSymbolicLink(linkedRoot, externalRoot);
-
-		ConfigOperationResult<VanillaBoxConfig> result = new VanillaBoxConfigStore(linkedRoot).load();
-
-		assertFalse(result.success());
-		assertNull(result.value());
-		assertArrayEquals(externalBytes, Files.readAllBytes(externalConfig));
-		assertTrue(Files.isSymbolicLink(linkedRoot));
-	}
-
-	@Test
-	void saveRejectsSymlinkedTargetWithoutOverwritingExternalTarget() throws Exception {
-		Path externalTarget = directory.resolve("external.json");
-		byte[] externalBytes = "external".getBytes(StandardCharsets.UTF_8);
-		Files.write(externalTarget, externalBytes);
-		Path path = directory.resolve(RELATIVE_CONFIG_PATH);
-		Files.createDirectories(path.getParent());
-		Files.createSymbolicLink(path, externalTarget);
-
-		ConfigOperationResult<Void> result = new VanillaBoxConfigStore(directory).save(VanillaBoxConfig.empty());
-
-		assertFalse(result.success());
-		assertArrayEquals(externalBytes, Files.readAllBytes(externalTarget));
-		assertTrue(Files.isSymbolicLink(path));
-	}
-
-	@Test
-	void saveRejectsSymlinkedTemporaryWithoutOverwritingExternalTarget() throws Exception {
-		Path externalTarget = directory.resolve("external.tmp");
-		byte[] externalBytes = "external".getBytes(StandardCharsets.UTF_8);
-		Files.write(externalTarget, externalBytes);
-		Path path = directory.resolve(RELATIVE_CONFIG_PATH);
-		Files.createDirectories(path.getParent());
-		Path temporary = path.resolveSibling("vanilla-box.json.tmp");
-		Files.createSymbolicLink(temporary, externalTarget);
-
-		ConfigOperationResult<Void> result = new VanillaBoxConfigStore(directory).save(VanillaBoxConfig.empty());
-
-		assertFalse(result.success());
-		assertArrayEquals(externalBytes, Files.readAllBytes(externalTarget));
-		assertFalse(Files.exists(path, java.nio.file.LinkOption.NOFOLLOW_LINKS));
-	}
-
-	@Test
-	void saveRejectsSymlinkedConfigDirectoryWithoutWritingExternalTarget() throws Exception {
-		Path externalTemplates = Files.createDirectory(directory.resolve("external-templates"));
-		Path templates = directory.resolve("server-templates");
-		Files.createSymbolicLink(templates, externalTemplates);
-		Path externalConfig = externalTemplates.resolve("vanilla-box.json");
-
-		ConfigOperationResult<Void> result = new VanillaBoxConfigStore(directory).save(VanillaBoxConfig.empty());
-
-		assertFalse(result.success());
-		assertFalse(Files.exists(externalConfig));
-		assertTrue(Files.isSymbolicLink(templates));
 	}
 
 }

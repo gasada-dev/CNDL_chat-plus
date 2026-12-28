@@ -62,8 +62,17 @@ final class ThemeManagerTest {
 	}
 
 	@Test
-	void fallbackHasSquareGeometryAndBaselinePanelSizing() {
-		assertEquals(new UiTheme.Geometry(0, 0, 0, 1, 4, 8, 16), UiTheme.defaults().geometry());
+	void previousBundledThemeUpdatesWithoutRewritingTheFile() throws Exception {
+		ThemeManager.initialize(directory);
+		Path file = ThemeManager.themesDirectory().resolve("default.json");
+		var json = new com.google.gson.Gson().toJsonTree(UiTheme.legacyDefault()).getAsJsonObject();
+		json.getAsJsonObject("colors").entrySet().forEach(entry ->
+				entry.setValue(new com.google.gson.JsonPrimitive("#%08X".formatted(entry.getValue().getAsInt()))));
+		String original = json.toString();
+		Files.writeString(file, original);
+		ThemeManager.reload();
+		assertEquals(UiTheme.defaults(), ThemeManager.current());
+		assertEquals(original, Files.readString(file));
 	}
 
 	@Test
@@ -74,6 +83,7 @@ final class ThemeManagerTest {
 		UiTheme fallback = UiTheme.defaults();
 		UiTheme parsed = ThemeLoader.load(bundled, fallback);
 		assertNotSame(fallback, parsed);
+		assertEquals(fallback, parsed);
 		assertEquals(parsed, ThemeManager.current());
 		assertTrue(ThemeManager.setTheme("default"));
 		assertEquals(parsed, ThemeManager.current());

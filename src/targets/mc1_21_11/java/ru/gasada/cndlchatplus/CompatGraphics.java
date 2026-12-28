@@ -12,14 +12,22 @@ public final class CompatGraphics {
 		this.graphics = graphics;
 	}
 
+	void face(net.minecraft.client.multiplayer.PlayerInfo player, int x, int y, int size) {
+		net.minecraft.client.gui.components.PlayerFaceRenderer.draw(graphics, player.getSkin(), x, y, size);
+	}
+	void clip(int x, int y, int right, int bottom) { graphics.enableScissor(x, y, right, bottom); }
+	void endClip() { graphics.disableScissor(); }
 	void fill(int left, int top, int right, int bottom, int color) { graphics.fill(left, top, right, bottom, color); }
 	void roundedFill(int left, int top, int right, int bottom, int radius, int color) {
 		int width = right - left;
 		int height = bottom - top;
 		if (width <= 0 || height <= 0) return;
-		for (int row = 0; row < height; row++) {
+		int corner = Math.clamp(radius, 0, Math.min(width, height) / 2);
+		if (height > corner * 2) fill(left, top + corner, right, bottom - corner, color);
+		for (int row = 0; row < corner; row++) {
 			int inset = roundedInset(width, height, radius, row);
 			fill(left + inset, top + row, right - inset, top + row + 1, color);
+			fill(left + inset, bottom - row - 1, right - inset, bottom - row, color);
 		}
 	}
 	void roundedRect(int left, int top, int right, int bottom, int radius, int borderWidth,

@@ -5,6 +5,9 @@ import static ru.gasada.cndlchatplus.ThemeTokens.*;
 import java.util.ArrayList;
 import java.util.List;
 
+import com.mojang.blaze3d.platform.InputConstants;
+import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents;
+import net.fabricmc.fabric.api.client.screen.v1.ScreenMouseEvents;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.screens.Screen;
@@ -20,11 +23,60 @@ public final class ChatTabBar {
 	private static final String SEARCH_HINT = "Ctrl+F - поиск";
 	private static final String BOOKMARKS = "Заметки";
 	private static final String DIALOGS = "Мессенджер";
+	private static final String MAIL = "Почта";
+	private static ChatTabDefinition pressed;
 	private static int page;
 	private static int lastOverflowWidth = -1;
 	private static List<ChatTabDefinition> lastDefinitions = List.of();
 	private static List<Integer> lastPageStarts = List.of();
 	private static ChatTabDefinition lastActive;
+
+	static void registerDrag() {
+		ScreenEvents.AFTER_INIT.register((client, screen, width, height) -> {
+			if (!(screen instanceof net.minecraft.client.gui.screens.ChatScreen)) return;
+			pressed = null;
+			ScreenMouseEvents.afterMouseDrag(screen).register((owner, event, dx, dy, consumed) -> {
+				if (event.button() != InputConstants.MOUSE_BUTTON_LEFT || pressed == null) return consumed;
+				var tabs = CndlChatPlusClient.CHAT_TABS;
+				if (tabs == null || !tabs.enabled() || !CndlChatPlusClient.CONNECTION_GATE.active()) return consumed;
+				var bar = layout(client.font, tabs, owner.width, barBottom(client, owner.height));
+				if (entered(bar.previous(), event.x(), event.y(), dx, dy)) page--;
+				if (entered(bar.next(), event.x(), event.y(), dx, dy)) page++;
+				return true;
+			});
+			ScreenMouseEvents.afterMouseRelease(screen).register((owner, event, consumed) -> {
+				if (event.button() != InputConstants.MOUSE_BUTTON_LEFT || pressed == null) return consumed;
+				var source = pressed;
+				pressed = null;
+				var tabs = CndlChatPlusClient.CHAT_TABS;
+				if (tabs == null || !tabs.enabled() || !CndlChatPlusClient.CONNECTION_GATE.active()) return consumed;
+				var bar = layout(client.font, tabs, owner.width, barBottom(client, owner.height));
+				for (TabRect rect : bar.tabs()) {
+					if (!rect.contains(event.x(), event.y())) continue;
+					if (!rect.definition().equals(source)) {
+						var config = CndlChatPlusClient.CONFIG;
+						var original = config.chatTabOrder;
+						config.chatTabOrder = tabs.movedOrder(config, source, rect.definition());
+						if (ConfigManager.saveGlobalSettings(config)) tabs.reloadConfig(config);
+						else {
+							config.chatTabOrder = original;
+							var error = net.minecraft.network.chat.Component.literal("Не удалось сохранить порядок вкладок");
+							tabs.showLocalNotice(error);
+							ChatAccess.addMessage(ChatAccess.chat(client), error);
+						}
+					} else if (source.builtIn() == ChatTab.PRIVATE && tabs.activeDefinition().builtIn() == ChatTab.PRIVATE) {
+						ClientUi.setScreen(client, new DialogScreen(owner));
+					} else tabs.selectTab(source, client);
+					return true;
+				}
+				return consumed;
+			});
+		});
+	}
+
+	private static boolean entered(ControlRect arrow, double x, double y, double dx, double dy) {
+		return arrow != null && arrow.active() && arrow.contains(x, y) && !arrow.contains(x - dx, y - dy);
+	}
 
 	private ChatTabBar() {
 	}
@@ -47,15 +99,21 @@ public final class ChatTabBar {
 		ChatTabFilterAccess access = (ChatTabFilterAccess) ChatAccess.chat(minecraft);
 		int chatHeight = (int) Math.ceil(access.gasada$chatHeight() * access.gasada$chatScale());
 		int chatTop = screenHeight - BOTTOM_MARGIN - chatHeight;
-		return Math.max(chatTop - 2, barHeight());
+		return Math.max(chatTop - 2, barHeight() + Math.max(SEARCH_ROW_HEIGHT, barHeight()) + 4);
 	}
 
 	public static int searchBoxY(Minecraft minecraft, int screenHeight) {
-		return Math.max(2, barBottom(minecraft, screenHeight) - barHeight() - 20);
+		return Math.max(2, barBottom(minecraft, screenHeight) - barHeight() - 20 - Math.max(0, barHeight() - SEARCH_ROW_HEIGHT) / 2);
 	}
 
 	public static int searchBoxWidth(Font font, int screenWidth) {
-		return Math.max(40, Math.min(240, screenWidth - scaled(font.width(BOOKMARKS)) - 14));
+		return Math.clamp(screenWidth - toolsWidth(font, screenWidth) - 8, 40, 240);
+	}
+
+	private static int toolsWidth(Font font, int width) {
+		int preferred = scaled(font.width(BOOKMARKS)) + scaled(font.width(DIALOGS + " 99+"))
+				+ scaled(font.width(MAIL)) + 6 * chatIndent() + 2 * TAB_LAYOUT_GAP;
+		return Math.min(preferred, Math.max(0, width - Math.max(48, font.width(SEARCH_HINT) + 10)));
 	}
 
 	static List<Integer> pageStarts(List<Integer> widths, int availableWidth) {
@@ -163,7 +221,7 @@ public final class ChatTabBar {
 			boolean activeTab = isActive(tabs.activeDefinition(), rect.definition());
 			boolean hovered = rect.contains(mouseX, mouseY);
 			graphics.roundedRect(rect.x0(), rect.y0(), rect.x1(), rect.y1(), safeRadiusMedium(),
-					activeTab ? safeBorderWidth() : 0, chatTabOutline(),
+					activeTab || rect.definition().equals(pressed) ? safeBorderWidth() : 0, chatTabOutline(),
 					hovered ? chatTabBackgroundHover() : chatTabBackground());
 			float scale = textScale();
 			int innerWidth = Math.max(0, (int) Math.floor((rect.x1() - rect.x0() - chatIndent() * 2) / scale));
@@ -184,6 +242,14 @@ public final class ChatTabBar {
 		}
 		renderControl(graphics, font, layout.previous(), "<", mouseX, mouseY);
 		renderControl(graphics, font, layout.next(), ">", mouseX, mouseY);
+		if (pressed != null && layout.tabs().stream().noneMatch(rect ->
+				rect.definition().equals(pressed) && rect.contains(mouseX, mouseY))) {
+			int w = font.width(pressed.displayName()) + 10;
+			int x = Math.clamp(mouseX - w / 2, 0, Math.max(0, screenWidth - w));
+			int y = Math.max(0, mouseY - 19);
+			graphics.roundedFill(x, y, x + w, y + 15, safeRadiusSmall(), surfaceHover());
+			graphics.text(font, pressed.displayName(), x + 5, y + 3, accentSoft());
+		}
 	}
 
 	private static int barHeight() {
@@ -212,7 +278,7 @@ public final class ChatTabBar {
 	private static void renderTabText(CompatGraphics graphics, Font font, String text, int x, int tabTop,
 			int color, float scale) {
 		graphics.pushPose();
-		graphics.translatePose(x, tabTop + (barHeight() - scaled(TEXT_HEIGHT)) / 2F);
+		graphics.translatePose(x, tabTop + (barHeight() - (int) Math.ceil(TEXT_HEIGHT * scale)) / 2F);
 		graphics.scalePose(scale);
 		graphics.text(font, text, 0, 0, color);
 		graphics.popPose();
@@ -227,61 +293,87 @@ public final class ChatTabBar {
 				rect.active() ? chatTabTextActive() : chatTabText());
 	}
 
+	static BookmarkRect searchHintRect(ChatSearchState search, int width, int y) {
+		if (search == null || !search.enabled() || search.active()) return null;
+		return new BookmarkRect(LEFT, y, 6 + width, y + SEARCH_ROW_HEIGHT);
+	}
+
+	public static boolean hitSearchHint(ChatSearchState search, Font font, int y, double mouseX, double mouseY) {
+		var rect = searchHintRect(search, font.width(SEARCH_HINT), y);
+		return rect != null && rect.contains(mouseX, mouseY);
+	}
+
 	public static void renderSearchHint(CompatGraphics graphics, Font font, ChatSearchState search,
-			int screenHeight, Minecraft minecraft) {
-		if (search != null && search.enabled() && !search.active()) {
-			graphics.text(font, SEARCH_HINT, 6, searchBoxY(minecraft, screenHeight) + 5, chatTabText());
-		}
+			int screenHeight, int mouseX, int mouseY, Minecraft minecraft) {
+		var rect = searchHintRect(search, font.width(SEARCH_HINT), searchBoxY(minecraft, screenHeight));
+		if (rect == null) return;
+		graphics.text(font, SEARCH_HINT, rect.x0() + 4, rect.y0() + 5,
+				rect.contains(mouseX, mouseY) ? chatTabTextActive() : chatTabText());
 	}
 
 	public static void renderBookmarks(CompatGraphics graphics, Font font, int screenWidth,
 			int screenHeight, int mouseX, int mouseY, Minecraft minecraft) {
-		if (CndlChatPlusClient.CHAT_BOOKMARKS == null) return;
-		BookmarkRect rect = bookmarkRect(font, screenWidth, screenHeight, minecraft);
-		BookmarkRect dialogs = dialogsRect(rect, font, screenWidth);
-		if (dialogs != null) {
-			graphics.roundedRect(dialogs.x0(), dialogs.y0(), dialogs.x1(), dialogs.y1(), safeRadiusMedium(),
-					safeBorderWidth(), chatTabOutline(),
-					dialogs.contains(mouseX, mouseY) ? chatTabBackgroundHover() : chatTabBackground());
-			renderTabText(graphics, font, DIALOGS, dialogs.x0() + chatIndent(), dialogs.y0(), chatTabTextActive(), textScale());
+		var tools = tools(font, screenWidth, screenHeight, minecraft);
+		int unread = CndlChatPlusClient.DIALOGS.totalUnread();
+		String badge = unread == 0 ? "" : unread > 99 ? " 99+" : " " + unread;
+		drawTool(graphics, font, tools.dialogs(), DIALOGS, badge, mouseX, mouseY);
+		drawTool(graphics, font, tools.mail(), MAIL, "", mouseX, mouseY);
+		if (CndlChatPlusClient.CHAT_BOOKMARKS != null) {
+			drawTool(graphics, font, tools.bookmarks(), BOOKMARKS, "", mouseX, mouseY);
 		}
+	}
+
+	private static void drawTool(CompatGraphics graphics, Font font, BookmarkRect rect, String label,
+			String badge, int mouseX, int mouseY) {
 		graphics.roundedRect(rect.x0(), rect.y0(), rect.x1(), rect.y1(), safeRadiusMedium(),
-				safeBorderWidth(), chatTabOutline(),
+				safeBorderWidth(), rect.contains(mouseX, mouseY) ? chatTabOutline() : border(),
 				rect.contains(mouseX, mouseY) ? chatTabBackgroundHover() : chatTabBackground());
-		float scale = textScale();
-		int innerWidth = Math.max(0, (int) Math.floor((rect.x1() - rect.x0() - chatIndent() * 2) / scale));
-		renderTabText(graphics, font, font.plainSubstrByWidth(BOOKMARKS, innerWidth),
-				rect.x0() + chatIndent(), rect.y0(), chatTabTextActive(), scale);
+		int w = rect.x1() - rect.x0();
+		int padding = Math.min(chatIndent(), w / 10);
+		int length = font.width(label + badge);
+		float scale = Math.min(textScale(), (w - padding * 2) / (float) Math.max(1, length));
+		int x = rect.x0() + (w - Math.round(scale * length)) / 2;
+		renderTabText(graphics, font, label, x, rect.y0(), chatTabTextActive(), scale);
+		if (!badge.isEmpty()) {
+			renderTabText(graphics, font, badge, x + Math.round(font.width(label) * scale), rect.y0(), chatBadge(), scale);
+		}
 	}
 
 	public static boolean clickBookmarks(Screen parent, Font font, int screenWidth, int screenHeight,
 			double mouseX, double mouseY, Minecraft minecraft) {
-		BookmarkRect dialogs = dialogsRect(bookmarkRect(font, screenWidth, screenHeight, minecraft), font, screenWidth);
-		if (dialogs != null && dialogs.contains(mouseX, mouseY)) {
+		var tools = tools(font, screenWidth, screenHeight, minecraft);
+		if (tools.dialogs().contains(mouseX, mouseY)) {
 			ClientUi.setScreen(minecraft, new DialogScreen(parent));
 			return true;
 		}
-		if (CndlChatPlusClient.CHAT_BOOKMARKS == null
-				|| !bookmarkRect(font, screenWidth, screenHeight, minecraft).contains(mouseX, mouseY)) {
-			return false;
+		if (tools.mail().contains(mouseX, mouseY)) {
+			ClientUi.setScreen(minecraft, new MailScreen(parent));
+			return true;
 		}
+		if (CndlChatPlusClient.CHAT_BOOKMARKS == null || !tools.bookmarks().contains(mouseX, mouseY)) return false;
 		ClientUi.setScreen(minecraft, new ChatBookmarksScreen(parent, CndlChatPlusClient.CHAT_BOOKMARKS));
 		return true;
 	}
 
-	private static BookmarkRect dialogsRect(BookmarkRect bookmarks, Font font, int width) {
-		ChatTabController tabs = CndlChatPlusClient.CHAT_TABS;
-		if (tabs == null || !tabs.enabled() || tabs.activeDefinition().builtIn() != ChatTab.PRIVATE) return null;
-		int x = bookmarks.x1() + TAB_LAYOUT_GAP;
-		int end = x + scaled(font.width(DIALOGS)) + 2 * chatIndent();
-		return end > width ? null : new BookmarkRect(x, bookmarks.y0(), end, bookmarks.y1());
+	record Tools(BookmarkRect bookmarks, BookmarkRect dialogs, BookmarkRect mail) { }
+
+	private static Tools tools(Font font, int screenWidth, int screenHeight, Minecraft minecraft) {
+		ChatSearchState search = CndlChatPlusClient.CHAT_SEARCH;
+		var area = bookmarkRect(search != null && search.enabled() && !search.active(), font.width(SEARCH_HINT),
+				searchBoxWidth(font, screenWidth), toolsWidth(font, screenWidth),
+				screenWidth, searchBoxY(minecraft, screenHeight), barHeight());
+		return splitTools(area, scaled(font.width(BOOKMARKS)) + 2 * chatIndent(),
+				scaled(font.width(DIALOGS + " 99+")) + 2 * chatIndent(), scaled(font.width(MAIL)) + 2 * chatIndent());
 	}
 
-	private static BookmarkRect bookmarkRect(Font font, int screenWidth, int screenHeight, Minecraft minecraft) {
-		ChatSearchState search = CndlChatPlusClient.CHAT_SEARCH;
-		return bookmarkRect(search != null && search.enabled() && !search.active(), font.width(SEARCH_HINT),
-				searchBoxWidth(font, screenWidth), scaled(font.width(BOOKMARKS)) + chatIndent() * 2,
-				screenWidth, searchBoxY(minecraft, screenHeight), barHeight());
+	static Tools splitTools(BookmarkRect area, int bookmarks, int dialogs, int mail) {
+		int available = Math.max(0, area.x1() - area.x0() - 2 * TAB_LAYOUT_GAP);
+		int total = bookmarks + dialogs + mail;
+		int first = area.x0() + available * bookmarks / total;
+		int last = area.x1() - available * mail / total;
+		return new Tools(new BookmarkRect(area.x0(), area.y0(), first, area.y1()),
+				new BookmarkRect(first + TAB_LAYOUT_GAP, area.y0(), last - TAB_LAYOUT_GAP, area.y1()),
+				new BookmarkRect(last, area.y0(), area.x1(), area.y1()));
 	}
 
 	static BookmarkRect bookmarkRect(boolean searchHintVisible, int searchHintWidth, int searchBoxWidth,
@@ -294,7 +386,7 @@ public final class ChatTabBar {
 	}
 
 	record BookmarkRect(int x0, int y0, int x1, int y1) {
-		private boolean contains(double x, double y) {
+		boolean contains(double x, double y) {
 			return x >= x0 && x < x1 && y >= y0 && y < y1;
 		}
 	}
@@ -312,11 +404,7 @@ public final class ChatTabBar {
 		}
 		for (TabRect rect : layout.tabs()) {
 			if (rect.contains(mouseX, mouseY)) {
-				if (rect.definition().builtIn() == ChatTab.PRIVATE && tabs.activeDefinition().builtIn() == ChatTab.PRIVATE) {
-					ClientUi.setScreen(minecraft, new DialogScreen(ClientUi.currentScreen(minecraft)));
-				} else {
-					tabs.selectTab(rect.definition(), minecraft);
-				}
+				pressed = rect.definition();
 				return true;
 			}
 		}

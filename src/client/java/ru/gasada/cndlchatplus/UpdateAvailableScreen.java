@@ -49,27 +49,27 @@ public final class UpdateAvailableScreen extends CompatScreen {
 		noteLines = font.split(notes, panelWidth - 48);
 
 		addRenderableWidget(StyledButton.create(Component.literal("Посмотреть все изменения"), ignored ->
-				ConfirmLinkScreen.confirmLinkNow(this, URI.create(UpdateChecker.releaseNotesUrl(update.version()))))
+				ConfirmLinkScreen.confirmLinkNow(this, URI.create(UpdateChecker.VERSIONS_URL)))
 				.bounds(panelX + (panelWidth - 200) / 2, changesY, 200, FIELD_HEIGHT)
-				.tooltip(Tooltip.create(Component.literal("Открыть UPDATE_NOTES.md этой версии на GitHub")))
+				.tooltip(Tooltip.create(Component.literal("Открыть список версий на Modrinth")))
 				.build());
 		addRenderableWidget(StyledButton.create(Component.literal("Скачать 1.21.11"), ignored ->
-				ConfirmLinkScreen.confirmLinkNow(this, URI.create(update.minecraft12111DownloadUrl())))
+				ConfirmLinkScreen.confirmLinkNow(this, UpdateChecker.versionsFor("1.21.11")))
 				.bounds(panelX + downloads.minecraft12111X(), downloads.firstRowY(),
 						downloads.buttonWidth(), FIELD_HEIGHT)
-				.tooltip(Tooltip.create(Component.literal("Открыть JAR для Minecraft 1.21.11 на GitHub")))
+				.tooltip(Tooltip.create(Component.literal("Открыть версии для Minecraft 1.21.11 на Modrinth")))
 				.build());
 		addRenderableWidget(StyledButton.create(Component.literal("Скачать 26.2"), ignored ->
-				ConfirmLinkScreen.confirmLinkNow(this, URI.create(update.minecraft262DownloadUrl())))
+				ConfirmLinkScreen.confirmLinkNow(this, UpdateChecker.versionsFor("26.2")))
 				.bounds(panelX + downloads.minecraft262X(), downloads.firstRowY(),
 						downloads.buttonWidth(), FIELD_HEIGHT)
-				.tooltip(Tooltip.create(Component.literal("Открыть JAR для Minecraft 26.2 на GitHub")))
+				.tooltip(Tooltip.create(Component.literal("Открыть версии для Minecraft 26.2 на Modrinth")))
 				.build());
 		addRenderableWidget(StyledButton.create(Component.literal("Скачать 26.3"), ignored ->
-				ConfirmLinkScreen.confirmLinkNow(this, URI.create(update.minecraft263DownloadUrl())))
+				ConfirmLinkScreen.confirmLinkNow(this, UpdateChecker.versionsFor("26.3")))
 				.bounds(panelX + downloads.minecraft263X(), downloads.secondRowY(),
 						downloads.buttonWidth(), FIELD_HEIGHT)
-				.tooltip(Tooltip.create(Component.literal("Открыть JAR для Minecraft 26.3 на GitHub")))
+				.tooltip(Tooltip.create(Component.literal("Открыть версии для Minecraft 26.3 на Modrinth")))
 				.build());
 		addRenderableWidget(StyledButton.create(Component.literal("Позже"), ignored -> onClose())
 				.bounds(panelX + (panelWidth - 150) / 2, laterY, 150, FIELD_HEIGHT)
@@ -105,7 +105,6 @@ public final class UpdateAvailableScreen extends CompatScreen {
 			graphics.text(font, "...", panelX + 24,
 					notesY + visibleLines * font.lineHeight, text());
 		}
-		CreditRenderer.draw(graphics, font, panelX + 6, panelY + panelHeight - 12, textMuted());
 	}
 
 	static String formatNotes(String message) {

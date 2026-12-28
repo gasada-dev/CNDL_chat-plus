@@ -86,7 +86,7 @@ public final class ChatContextMenuController {
 			case PRIVATE_MESSAGE -> commands.privateMessageDraft(player).ifPresent(draftConsumer);
 			case ADD_FRIEND -> CndlChatPlusClient.FRIEND_ACTIONS.addFriend(player);
 			case IGNORE -> commands.ignorePlayer(player);
-			case PLAYER_INFO -> ClientUi.setScreen(minecraft, new PlayerInfoScreen(screen, player));
+			case PLAYER_INFO -> ClientUi.setScreen(minecraft, new PlayerProfileScreen(screen, player));
 			case PAY -> commands.payDraft(player).ifPresent(draftConsumer);
 			case CALL -> commands.call(player);
 			case MAIL -> commands.mailDraft(player).ifPresent(draftConsumer);

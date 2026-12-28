@@ -16,7 +16,6 @@ import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.input.KeyEvent;
-import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
 
 public final class ResponderScreen extends CompatScreen {
@@ -60,28 +59,32 @@ public final class ResponderScreen extends CompatScreen {
 
 	@Override
 	protected void init() {
-		panelWidth = Math.min(820, width - 20);
+		panelWidth = Math.min(700, width - 20);
 		panelX = (width - panelWidth) / 2;
-		compactHeader = panelWidth < 520;
+		compactHeader = panelWidth < 570;
 
-		int half = panelWidth / 2;
+		var layout = new FriendsLayout(panelX, panelWidth, height);
+		int headerY = 10;
+		int edge = panelX + panelWidth;
+		int settingsWidth = 66;
+		int settingsX = edge - settingsWidth - 9;
+		int infoWidth = compactHeader ? 44 : 136;
+		int infoX = settingsX - 4 - infoWidth;
 		addRenderableWidget(StyledButton.create(Component.literal("?"), ignored ->
-				ClientUi.setScreen(minecraft, new HelpScreen(this)))
-				.bounds(panelX + 6, 2, 24, 18)
-				.tooltip(help("Показать возможности и управление CNDL_chat+")).build());
-		int settingsWidth = 36;
-		int infoWidth = panelWidth - half - settingsWidth - 4;
+				ClientUi.setScreen(minecraft, new ChatHelpScreen(this)))
+				.bounds(infoX - 26, headerY, 22, 20)
+				.tooltip(help("Справка и горячие клавиши")).build());
 		addRenderableWidget(StyledButton.create(Component.literal(compactHeader ? "Игрок" : "Информация об игроке"), ignored ->
-				ClientUi.setScreen(minecraft, new PlayerInfoScreen(this)))
-				.bounds(panelX + half, 1, infoWidth, 20)
+				ClientUi.setScreen(minecraft, new PlayerProfileScreen(this)))
+				.bounds(infoX, headerY, infoWidth, 20)
 				.tooltip(help("Открыть профиль игрока активного сервера")).build());
-		addRenderableWidget(StyledButton.create(Component.literal("⚙").withStyle(ChatFormatting.BOLD)
-				.withColor(accentSoft()), ignored ->
-				ClientUi.setScreen(minecraft, new SettingsScreen(this, config)))
-				.bounds(panelX + half + infoWidth + 4, 1, settingsWidth, 20)
+		addRenderableWidget(StyledButton.create(Component.literal("Настройки").withColor(accentSoft()), ignored ->
+				ClientUi.setScreen(minecraft, new ChatSettingsScreen(this, config)))
+				.bounds(settingsX, headerY, settingsWidth, 20)
 				.tooltip(help("Открыть настройки CNDL_chat+")).build());
-		addTabButton(Tab.BLACKLIST, panelX, 27, half);
-		addTabButton(Tab.FRIENDS, panelX + half, 27, panelWidth - half);
+		addTabButton(Tab.BLACKLIST, layout.tabX(), headerY, layout.tabWidth());
+		addTabButton(Tab.FRIENDS, layout.tabX() + layout.tabWidth() + 4, headerY,
+				Math.min(layout.tabWidth(), panelWidth - layout.tabWidth() - 164));
 
 		switch (tab) {
 			case BLACKLIST -> initBlacklistTab();
@@ -90,7 +93,7 @@ public final class ResponderScreen extends CompatScreen {
 	}
 
 	private void addTabButton(Tab target, int x, int y, int buttonWidth) {
-		Button button = addRenderableWidget(StyledButton.create(Component.literal(target.title), ignored -> {
+		Button button = addRenderableWidget(StyledButton.create(Component.literal(target.title).withColor(tab == target ? accentSoft() : text()), ignored -> {
 			tab = target;
 			status.clear();
 			rebuildContents();
@@ -100,111 +103,98 @@ public final class ResponderScreen extends CompatScreen {
 	}
 
 	private void initBlacklistTab() {
-		int modeWidth = 100;
-		int modesX = panelX + (panelWidth - modeWidth * 2) / 2;
-		Button nickMode = addRenderableWidget(StyledButton.create(Component.literal("Ники"), ignored -> {
+		var layout = new BlacklistLayout(panelX, panelWidth, height);
+		boolean players = blacklistMode == BlacklistMode.NICKS;
+		int x = layout.left();
+		Button nickMode = addRenderableWidget(StyledButton.create(Component.literal("Игроки")
+				.withColor(players ? accentSoft() : text()), ignored -> {
 			blacklistMode = BlacklistMode.NICKS;
 			status.clear();
 			rebuildContents();
-		}).bounds(modesX, 55, modeWidth, FIELD_HEIGHT)
-				.tooltip(help("Открыть мут обычных и Discord-пользователей")).build());
-		nickMode.active = blacklistMode != BlacklistMode.NICKS;
-
-		Button wordMode = addRenderableWidget(StyledButton.create(Component.literal("Слова"), ignored -> {
+		}).bounds(x, 46, 64, FIELD_HEIGHT).build());
+		nickMode.active = !players;
+		Button wordMode = addRenderableWidget(StyledButton.create(Component.literal("Слова и фразы")
+				.withColor(players ? text() : accentSoft()), ignored -> {
 			blacklistMode = BlacklistMode.WORDS;
 			status.clear();
 			rebuildContents();
-		}).bounds(modesX + modeWidth, 55, modeWidth, FIELD_HEIGHT)
-				.tooltip(help("Открыть чёрный список слов и фраз")).build());
-		wordMode.active = blacklistMode != BlacklistMode.WORDS;
-
-		if (blacklistMode == BlacklistMode.NICKS) {
-			initNicknameBlacklist();
-		} else {
-			initWordBlacklist();
-		}
-
+		}).bounds(x + 68, 46, 102, FIELD_HEIGHT).build());
+		wordMode.active = players;
+		if (players) initNicknameBlacklist();
+		else initWordBlacklist();
 	}
 
 	private void initNicknameBlacklist() {
-		int x = panelX + 18;
-		int muteWidth = 72;
-		int discordMuteWidth = 112;
-		int fieldWidth = panelWidth - 36 - muteWidth - discordMuteWidth - 8;
-
-		nicknameBox = new StyledEditBox(font, x, 84, fieldWidth, FIELD_HEIGHT, Component.literal("Ник"));
-		nicknameBox.setMaxLength(32);
+		var layout = new BlacklistLayout(panelX, panelWidth, height);
+		nicknameBox = new StyledEditBox(font, layout.fieldX(), layout.fieldY(), layout.fieldWidth(), FIELD_HEIGHT,
+				Component.literal("Ник игрока или имя в Discord"));
+		nicknameBox.setMaxLength(DiscordNameValidator.MAX_LENGTH);
 		nicknameBox.setValue(nicknameValue);
-		nicknameBox.setHint(Component.literal("ник игрока"));
+		nicknameBox.setHint(Component.literal("Введите ник игрока или имя в Discord"));
 		addRenderableWidget(nicknameBox);
-		x += fieldWidth + 4;
 
-		addRenderableWidget(StyledButton.create(Component.literal("Мут"), ignored -> addMutedPlayer())
-				.bounds(x, 84, muteWidth, FIELD_HEIGHT)
-				.tooltip(help("Отправить серверную команду /ignoreplayer для этого ника")).build());
-		x += muteWidth + 4;
+		addRenderableWidget(StyledButton.create(Component.literal("Игнор в Minecraft"), ignored -> addMutedPlayer())
+				.bounds(layout.left(), layout.actionY(), layout.column(), FIELD_HEIGHT)
+				.tooltip(help("Отправить серверу команду игнора для введённого ника")).build());
+		addRenderableWidget(StyledButton.create(Component.literal("Скрыть в Discord"), ignored -> addDiscordMutedPlayer())
+				.bounds(layout.right(), layout.actionY(), layout.column(), FIELD_HEIGHT)
+				.tooltip(help("Скрывать в игре сообщения этого пользователя из Discord")).build());
 
-		addRenderableWidget(StyledButton.create(Component.literal("Мут Discord"), ignored -> addDiscordMutedPlayer())
-				.bounds(x, 84, discordMuteWidth, FIELD_HEIGHT)
-				.tooltip(help("Скрывать сообщения этого пользователя из Discord")).build());
-
-		int columnGap = 10;
-		int columnWidth = (panelWidth - 46) / 2;
-		int listY = 118;
-		int visibleRows = Math.max(2, Math.min(5, (height - 180) / 22));
-		for (int index = 0; index < visibleRows; index++) {
-			Button suggestion = StyledButton.create(Component.empty(), button -> {
+		for (int index = 0; index < Math.min(8, layout.rows(false) + 1); index++) {
+			Button suggestion = new BlacklistPlayerButton(layout, index, button -> {
 				nicknameValue = button.getMessage().getString();
 				nicknameBox.setValue(nicknameValue);
-			}).bounds(panelX + 18, listY + index * 22, columnWidth, FIELD_HEIGHT)
-					.tooltip(help("Подставить этот ник в поле ввода")).build();
+				setFocused(nicknameBox);
+			});
+			suggestion.setTooltip(help("Подставить ник"));
 			suggestion.visible = false;
 			suggestionButtons.add(addRenderableWidget(suggestion));
 		}
-
-		int mutedX = panelX + 18 + columnWidth + columnGap;
-		int mutedCount = Math.min(visibleRows, config.discordMutedPlayers.size());
-		for (int index = 0; index < mutedCount; index++) {
-			String name = config.discordMutedPlayers.get(index);
-			addRenderableWidget(StyledButton.create(Component.literal(name + " (discord)  ×"), ignored -> {
+		var entries = new BlacklistEntries(layout, false);
+		for (String name : config.discordMutedPlayers.reversed()) {
+			entries.add(name, ignored -> {
 				blacklistController.removeDiscord(name);
+				setStatus("Снят фильтр Discord для " + name, success());
 				rebuildContents();
-			}).bounds(mutedX, listY + index * 22, columnWidth, FIELD_HEIGHT)
-					.tooltip(help("Нажмите, чтобы снять локальный Discord-мут")).build());
+			});
 		}
-
+		for (Button button : entries.buttons()) addRenderableWidget(button);
 		nicknameBox.setResponder(value -> {
 			nicknameValue = value;
+			status.clear();
 			refreshSuggestions(value);
 		});
 		refreshSuggestions(nicknameValue);
+		setInitialFocus(nicknameBox);
 	}
 
 	private void initWordBlacklist() {
-		int x = panelX + 18;
-		int addWidth = 105;
-		wordBox = new StyledEditBox(font, x, 84, panelWidth - 40 - addWidth, FIELD_HEIGHT,
-				Component.literal("Скрываемое слово"));
+		var layout = new BlacklistLayout(panelX, panelWidth, height);
+		int buttonWidth = 66;
+		wordBox = new StyledEditBox(font, layout.fieldX(), layout.fieldY(),
+				layout.fieldWidth() - buttonWidth - 5, FIELD_HEIGHT, Component.literal("Слово или фраза"));
 		wordBox.setMaxLength(64);
 		wordBox.setValue(wordValue);
-		wordBox.setHint(Component.literal("слово, фраза или маска*"));
-		wordBox.setResponder(value -> wordValue = value);
+		wordBox.setHint(Component.literal("Слово или фраза"));
+		wordBox.setResponder(value -> {
+			wordValue = value;
+			status.clear();
+		});
 		addRenderableWidget(wordBox);
+		addRenderableWidget(StyledButton.create(Component.literal("Добавить"), ignored -> addMutedWord())
+				.bounds(layout.right() + layout.column() - buttonWidth, layout.fieldY(), buttonWidth, FIELD_HEIGHT)
+				.tooltip(help("Скрывать сообщения с этим текстом · Enter")).build());
 
-		addRenderableWidget(StyledButton.create(Component.literal("Мут"), ignored -> addMutedWord())
-				.bounds(panelX + panelWidth - 18 - addWidth, 84, addWidth, FIELD_HEIGHT)
-				.tooltip(help("Скрывать сообщения с введённым словом или фразой")).build());
-
-		int visibleRows = Math.max(2, Math.min(5, (height - 180) / 22));
-		int count = Math.min(visibleRows, config.mutedWords.size());
-		for (int index = 0; index < count; index++) {
-			String word = config.mutedWords.get(index);
-			addRenderableWidget(StyledButton.create(Component.literal("\"" + word + "\"  ×"), ignored -> {
+		var entries = new BlacklistEntries(layout, true);
+		for (String word : config.mutedWords.reversed()) {
+			entries.add(word, ignored -> {
 				blacklistController.removeWord(word);
+				setStatus("Фильтр удалён", success());
 				rebuildContents();
-			}).bounds(panelX + 18, 130 + index * 22, Math.min(400, panelWidth - 36), FIELD_HEIGHT)
-					.tooltip(help("Нажмите, чтобы удалить слово из чёрного списка")).build());
+			});
 		}
+		for (Button button : entries.buttons()) addRenderableWidget(button);
+		setInitialFocus(wordBox);
 	}
 
 	private void initFriendsTab() {
@@ -214,140 +204,141 @@ public final class ResponderScreen extends CompatScreen {
 			CndlChatPlusClient.FRIEND_LOOKUP.queueActiveFriends();
 			friendLookupsQueued = true;
 		}
-		int columnGap = 10;
-		int columnWidth = (panelWidth - 46) / 2;
-		int leftX = panelX + 18;
-		int rightX = leftX + columnWidth + columnGap;
-		int addWidth = 82;
+		var layout = new FriendsLayout(panelX, panelWidth, height);
+		int columnWidth = layout.column();
+		int leftX = layout.left();
+		int rightX = layout.right();
+		int addWidth = columnWidth < 175 ? 24 : 66;
 
-		friendNameBox = new StyledEditBox(font, leftX, 60, columnWidth - addWidth - 4, FIELD_HEIGHT,
+		friendNameBox = new StyledEditBox(font, leftX, layout.start(), columnWidth - addWidth - 5, FIELD_HEIGHT,
 				Component.literal("Ник друга"));
 		friendNameBox.setMaxLength(16);
 		friendNameBox.setValue(friendNameValue);
-		friendNameBox.setHint(Component.literal("ник будущего друга"));
+		friendNameBox.setHint(Component.literal("Ник игрока"));
 		friendNameBox.setResponder(value -> {
 			friendNameValue = value;
 			refreshFriendSuggestions(value);
 		});
 		addRenderableWidget(friendNameBox);
+		addRenderableWidget(StyledButton.create(Component.literal(addWidth == 24 ? "+" : "Добавить"), ignored -> addFriend())
+				.bounds(leftX + columnWidth - addWidth, layout.start(), addWidth, FIELD_HEIGHT)
+				.tooltip(help("Добавить игрока в друзья")).build());
 
-		addRenderableWidget(StyledButton.create(Component.literal("Добавить"), ignored -> addFriend())
-				.bounds(leftX + columnWidth - addWidth, 60, addWidth, FIELD_HEIGHT)
-				.tooltip(help("Добавить введённый ник в сохранённый список друзей")).build());
-
+		int suggestionWidth = (columnWidth - 4) / 2;
 		for (int index = 0; index < 2; index++) {
 			Button suggestion = StyledButton.create(Component.empty(), button -> {
 				friendNameValue = button.getMessage().getString();
 				friendNameBox.setValue(friendNameValue);
-			}).bounds(leftX, 86 + index * 22, columnWidth, FIELD_HEIGHT)
-					.tooltip(help("Подставить этот онлайн-ник в поле друга")).build();
+			}).bounds(leftX + index * (suggestionWidth + 4), layout.start() + 25, suggestionWidth, FIELD_HEIGHT).build();
 			suggestion.visible = false;
 			friendSuggestionButtons.add(addRenderableWidget(suggestion));
 		}
 
-		int visibleRows = Math.max(2, Math.min(8, (height - 218) / 22));
+		int visibleRows = layout.rows();
 		int maxPage = maxFriendPage(visibleRows);
-		friendPage = Math.max(0, Math.min(friendPage, maxPage));
+		friendPage = Math.clamp(friendPage, 0, maxPage);
 		int start = friendPage * visibleRows;
-		List<String> activeFriends = FriendListSorter.sort(activeFriends(), onlineFriends,
-				activeFriendLastSeen(), LocalDateTime.now());
-		int count = Math.min(visibleRows, activeFriends.size() - start);
+		List<String> friends = FriendListSorter.sort(activeFriends(), onlineFriends, friendLastSeen, LocalDateTime.now());
+		int count = Math.min(visibleRows, friends.size() - start);
 		for (int offset = 0; offset < count; offset++) {
-			String friend = activeFriends.get(start + offset);
-			boolean online = onlineFriends.contains(friend.toLowerCase(Locale.ROOT));
-			int y = 151 + offset * 22;
-			String selection = friend.equalsIgnoreCase(selectedFriend == null ? "" : selectedFriend) ? "▶ " : "";
-			String lastSeen = lastSeenFor(friend);
-			String label = selection + friend + (online ? " — онлайн" : " — был: " + lastSeen);
-			Component labelComponent = Component.literal(label).withColor(online ? online() : textMuted());
-			addRenderableWidget(StyledButton.create(labelComponent, ignored -> {
+			String friend = friends.get(start + offset);
+			boolean connected = onlineFriends.contains(friend.toLowerCase(Locale.ROOT));
+			String presence = FriendRowButton.presence(connected, lastSeenFor(friend));
+			var row = new FriendRowButton(leftX, layout.listTop() + offset * layout.stride(),
+					columnWidth, layout.stride() - 2, friend, presence, connected, friend.equalsIgnoreCase(selectedFriend), ignored -> {
 				selectedFriend = friend;
-				setStatus("Выбран друг: " + friend, success());
+				status.clear();
 				rebuildContents();
-			}).bounds(leftX, y, columnWidth - 26, FIELD_HEIGHT)
-					.tooltip(help(online ? "Друг сейчас онлайн"
-							: "Последний раз был в сети: " + lastSeen)).build());
-			addRenderableWidget(StyledButton.create(Component.literal("×"), ignored -> removeFriend(friend))
-					.bounds(leftX + columnWidth - 22, y, 22, FIELD_HEIGHT)
-					.tooltip(help("Удалить этого игрока из списка друзей")).build());
+			});
+			row.setTooltip(help(friend + " — " + presence));
+			addRenderableWidget(row);
+		}
+		if (selectedFriend != null) {
+			String friend = selectedFriend;
+			addRenderableWidget(StyledButton.create(Component.literal(layout.removeWidth() == 20 ? "×" : "Удалить"),
+					ignored -> removeFriend(friend))
+					.bounds(rightX + columnWidth - layout.removeWidth(), layout.start(), layout.removeWidth(), FIELD_HEIGHT)
+					.tooltip(help("Удалить " + friend + " из друзей")).build());
 		}
 
 		Button previous = addRenderableWidget(StyledButton.create(Component.literal("<"), ignored -> {
 			friendPage--;
 			rebuildContents();
-		}).bounds(leftX, height - 38, 30, FIELD_HEIGHT)
+		}).bounds(leftX, layout.footer(), 24, FIELD_HEIGHT)
 				.tooltip(help("Предыдущая страница списка друзей")).build());
 		previous.active = friendPage > 0;
 		Button next = addRenderableWidget(StyledButton.create(Component.literal(">"), ignored -> {
 			friendPage++;
 			rebuildContents();
-		}).bounds(leftX + 36, height - 38, 30, FIELD_HEIGHT)
+		}).bounds(leftX + columnWidth - 24, layout.footer(), 24, FIELD_HEIGHT)
 				.tooltip(help("Следующая страница списка друзей")).build());
 		next.active = friendPage < maxPage;
-		int actionWidth = 84;
-		friendMessageBox = new StyledEditBox(font, rightX, 78, columnWidth - actionWidth - 4, FIELD_HEIGHT,
-				Component.literal("Личное сообщение"));
-		friendMessageBox.setMaxLength(220);
-		friendMessageBox.setValue(friendMessageValue);
-		friendMessageBox.setHint(Component.literal("текст личного сообщения"));
-		friendMessageBox.setResponder(value -> friendMessageValue = value);
-		addRenderableWidget(friendMessageBox);
-		addRenderableWidget(StyledButton.create(Component.literal("Отправить ЛС"), ignored -> sendPrivateToFriend())
-				.bounds(rightX + columnWidth - actionWidth, 78, actionWidth, FIELD_HEIGHT)
-				.tooltip(help(commandHelp("Личное сообщение", VanillaBoxSnapshot.CommandSnapshot::privateMessage)))
-				.build());
+		previous.visible = next.visible = maxPage > 0;
+		refreshFriendSuggestions(friendNameValue);
+		if (selectedFriend != null) {
+			boolean narrow = columnWidth < 190;
+			int actionWidth = narrow ? 54 : 78;
+			friendMessageBox = new StyledEditBox(font, rightX, layout.actionY(0), columnWidth - actionWidth - 4, FIELD_HEIGHT,
+					Component.literal("Личное сообщение"));
+			friendMessageBox.setMaxLength(220);
+			friendMessageBox.setValue(friendMessageValue);
+			friendMessageBox.setHint(Component.literal(narrow ? "Текст ЛС" : "Напишите сообщение…"));
+			friendMessageBox.setResponder(value -> friendMessageValue = value);
+			addRenderableWidget(friendMessageBox);
+			addRenderableWidget(StyledButton.create(Component.literal(narrow ? "ЛС" : "Отправить"), ignored -> sendPrivateToFriend())
+					.bounds(rightX + columnWidth - actionWidth, layout.actionY(0), actionWidth, FIELD_HEIGHT)
+					.tooltip(help(commandHelp("Личное сообщение", VanillaBoxSnapshot.CommandSnapshot::privateMessage)))
+					.build());
 
-		friendMailBox = new StyledEditBox(font, rightX, 103, columnWidth - actionWidth - 4, FIELD_HEIGHT,
-				Component.literal("Сообщение на почту"));
-		friendMailBox.setMaxLength(220);
-		friendMailBox.setValue(friendMailValue);
-		friendMailBox.setHint(Component.literal("текст сообщения на почту"));
-		friendMailBox.setResponder(value -> friendMailValue = value);
-		addRenderableWidget(friendMailBox);
-		addRenderableWidget(StyledButton.create(Component.literal("Почта"), ignored -> mailFriend())
-				.bounds(rightX + columnWidth - actionWidth, 103, actionWidth, FIELD_HEIGHT)
-				.tooltip(help(commandHelp("Почта", VanillaBoxSnapshot.CommandSnapshot::mail))).build());
+			friendMailBox = new StyledEditBox(font, rightX, layout.actionY(1), columnWidth - actionWidth - 4, FIELD_HEIGHT,
+					Component.literal("Сообщение на почту"));
+			friendMailBox.setMaxLength(220);
+			friendMailBox.setValue(friendMailValue);
+			friendMailBox.setHint(Component.literal(narrow ? "Письмо" : "Текст письма…"));
+			friendMailBox.setResponder(value -> friendMailValue = value);
+			addRenderableWidget(friendMailBox);
+			addRenderableWidget(StyledButton.create(Component.literal("Почта"), ignored -> mailFriend())
+					.bounds(rightX + columnWidth - actionWidth, layout.actionY(1), actionWidth, FIELD_HEIGHT)
+					.tooltip(help(commandHelp("Почта", VanillaBoxSnapshot.CommandSnapshot::mail))).build());
 
-		friendAmountBox = new StyledEditBox(font, rightX, 128, columnWidth - actionWidth - 4, FIELD_HEIGHT,
-				Component.literal("Сумма"));
-		friendAmountBox.setMaxLength(16);
-		friendAmountBox.setValue(friendAmountValue);
-		friendAmountBox.setHint(Component.literal("сумма"));
-		friendAmountBox.setResponder(value -> friendAmountValue = value);
-		addRenderableWidget(friendAmountBox);
-		addRenderableWidget(StyledButton.create(Component.literal("Деньги"), ignored -> payFriend())
-				.bounds(rightX + columnWidth - actionWidth, 128, actionWidth, FIELD_HEIGHT)
-				.tooltip(help(commandHelp("Перевод", VanillaBoxSnapshot.CommandSnapshot::pay))).build());
+			friendAmountBox = new StyledEditBox(font, rightX, layout.actionY(2), columnWidth - actionWidth - 4, FIELD_HEIGHT,
+					Component.literal("Сумма"));
+			friendAmountBox.setMaxLength(16);
+			friendAmountBox.setValue(friendAmountValue);
+			friendAmountBox.setHint(Component.literal("Сумма"));
+			friendAmountBox.setResponder(value -> friendAmountValue = value);
+			addRenderableWidget(friendAmountBox);
+			addRenderableWidget(StyledButton.create(Component.literal(narrow ? "Перевод" : "Перевести"), ignored -> payFriend())
+					.bounds(rightX + columnWidth - actionWidth, layout.actionY(2), actionWidth, FIELD_HEIGHT)
+					.tooltip(help(commandHelp("Перевод", VanillaBoxSnapshot.CommandSnapshot::pay))).build());
 
-		addRenderableWidget(StyledButton.create(Component.literal("Отправить ТП"), ignored -> callFriend())
-				.bounds(rightX, 153, columnWidth, FIELD_HEIGHT)
-				.tooltip(help(commandHelp("Телепорт", VanillaBoxSnapshot.CommandSnapshot::call))).build());
+			addRenderableWidget(StyledButton.create(Component.literal(narrow ? "Запросить ТП" : "Запросить телепорт"), ignored -> callFriend())
+					.bounds(rightX, layout.actionY(3), columnWidth, FIELD_HEIGHT)
+					.tooltip(help(commandHelp("Телепорт", VanillaBoxSnapshot.CommandSnapshot::call))).build());
 
-		if (config.teleportAutoAcceptMode == TeleportAutoAcceptMode.SELECTED_FRIENDS
-				&& selectedFriend != null) {
-			boolean enabled = config.teleportAutoAcceptFriends.stream()
-					.anyMatch(friend -> friend.equalsIgnoreCase(selectedFriend));
-			StyledCycleButton<Boolean> selectedToggle = StyledCycleButton.onOff(
-					enabled, rightX, 178, columnWidth, FIELD_HEIGHT,
-					Component.literal("Автоматически принимать телепорт"),
-					(button, value) -> friendsController.setTeleportAutoAccept(selectedFriend, value));
-			addRenderableWidget(selectedToggle);
-			selectedToggle.setTooltip(help("Автоматически принимать запросы телепорта от выбранного друга"));
+			if (config.teleportAutoAcceptMode == TeleportAutoAcceptMode.SELECTED_FRIENDS) {
+				boolean enabled = config.teleportAutoAcceptFriends.stream()
+						.anyMatch(friend -> friend.equalsIgnoreCase(selectedFriend));
+				StyledCycleButton<Boolean> selectedToggle = StyledCycleButton.onOff(
+						enabled, rightX, layout.actionY(4), columnWidth, FIELD_HEIGHT,
+						Component.literal(narrow ? "Принимать ТП" : "Принимать ТП от друга"),
+						(button, value) -> friendsController.setTeleportAutoAccept(selectedFriend, value));
+				addRenderableWidget(selectedToggle);
+				selectedToggle.setTooltip(help("Автоматически принимать запросы телепорта от выбранного друга"));
+			}
 		}
 
 		StyledCycleButton<TeleportAutoAcceptMode> autoAccept = StyledCycleButton.of(
 				ResponderScreen::teleportAutoAcceptLabel, config.teleportAutoAcceptMode,
 				List.of(TeleportAutoAcceptMode.OFF, TeleportAutoAcceptMode.EVERYONE,
 						TeleportAutoAcceptMode.FRIENDS, TeleportAutoAcceptMode.SELECTED_FRIENDS),
-				rightX, height - 38, columnWidth, FIELD_HEIGHT,
-				Component.literal("Автоматически принимать телепорт"), (button, mode) -> {
+				rightX, layout.footer(), columnWidth, FIELD_HEIGHT,
+				Component.literal(layout.spacious() ? "" : "Авто-ТП"), (button, mode) -> {
 					friendsController.setTeleportAutoAcceptMode(mode);
 					rebuildContents();
 				});
 		addRenderableWidget(autoAccept);
 		autoAccept.setTooltip(help("Выбрать, от кого автоматически принимать запросы телепорта"));
-
-		refreshFriendSuggestions(friendNameValue);
 	}
 
 	private static Component teleportAutoAcceptLabel(TeleportAutoAcceptMode mode) {
@@ -355,7 +346,7 @@ public final class ResponderScreen extends CompatScreen {
 			case OFF -> "Выкл";
 			case EVERYONE -> "От всех";
 			case FRIENDS -> "От друзей";
-			case SELECTED_FRIENDS -> "От выбранных друзей";
+			case SELECTED_FRIENDS -> "Выбранные";
 		});
 	}
 
@@ -551,7 +542,8 @@ public final class ResponderScreen extends CompatScreen {
 			return;
 		}
 
-		List<String> names = suggestionProvider.suggest(minecraft, query, friendSuggestionButtons.size());
+		List<String> names = query.isBlank() ? List.of()
+				: suggestionProvider.suggest(minecraft, query, friendSuggestionButtons.size());
 
 		for (int index = 0; index < friendSuggestionButtons.size(); index++) {
 			Button button = friendSuggestionButtons.get(index);
@@ -559,6 +551,7 @@ public final class ResponderScreen extends CompatScreen {
 			button.active = button.visible;
 			if (button.visible) {
 				button.setMessage(Component.literal(names.get(index)));
+				button.setTooltip(help("Подставить ник " + names.get(index)));
 			}
 		}
 	}
@@ -581,12 +574,12 @@ public final class ResponderScreen extends CompatScreen {
 			setStatus(result.errorMessage(), danger());
 			return;
 		}
-		setStatus("Отправлено: /ignoreplayer " + nickname, success());
+		setStatus("На сервер отправлен запрос игнора для " + nickname, success());
 	}
 
 	private void addDiscordMutedPlayer() {
 		if (nicknameBox == null) {
-			setStatus("Откройте вкладку «Ники»", danger());
+			setStatus("Откройте раздел «Игроки»", danger());
 			return;
 		}
 		String nickname = nicknameBox.getValue().trim();
@@ -596,13 +589,13 @@ public final class ResponderScreen extends CompatScreen {
 			return;
 		}
 		if (config.discordMutedPlayers.stream().anyMatch(value -> value.equalsIgnoreCase(nickname))) {
-			setStatus(nickname + " уже находится в Discord-муте", warning());
+			setStatus(nickname + " уже скрыт в списке Discord", warning());
 			return;
 		}
 
 		blacklistController.addDiscord(nickname);
 		nicknameValue = "";
-		setStatus("Добавлен: " + nickname + " (discord)", success());
+		setStatus("Скрыты сообщения из Discord от " + nickname, success());
 		rebuildContents();
 	}
 
@@ -613,13 +606,13 @@ public final class ResponderScreen extends CompatScreen {
 			return;
 		}
 		if (config.mutedWords.stream().anyMatch(value -> value.equalsIgnoreCase(word))) {
-			setStatus("Это слово уже находится в списке", warning());
+			setStatus("Такой фильтр уже есть", warning());
 			return;
 		}
 
 		blacklistController.addWord(word);
 		wordValue = "";
-		setStatus("Слово добавлено в чёрный список", success());
+		setStatus("Фильтр добавлен", success());
 		rebuildContents();
 	}
 
@@ -630,6 +623,11 @@ public final class ResponderScreen extends CompatScreen {
 				&& friendSuggestionButtons.getFirst().visible) {
 			friendNameValue = friendSuggestionButtons.getFirst().getMessage().getString();
 			friendNameBox.setValue(friendNameValue);
+			return true;
+		}
+		if (tab == Tab.BLACKLIST && wordBox != null && wordBox.isFocused()
+				&& (event.key() == InputConstants.KEY_RETURN || event.key() == InputConstants.KEY_NUMPADENTER)) {
+			addMutedWord();
 			return true;
 		}
 		if (tab == Tab.BLACKLIST && blacklistMode == BlacklistMode.NICKS
@@ -650,43 +648,65 @@ public final class ResponderScreen extends CompatScreen {
 
 	@Override
 	protected void renderContent(CompatGraphics graphics, int mouseX, int mouseY, float delta) {
-		ScreenChrome.drawPanel(graphics, panelX, 22, panelWidth, height - 26);
-		int infoX = panelX + panelWidth / 2;
-		if (!compactHeader) graphics.text(font, title, infoX - font.width(title) - 4, 8, text());
-		int half = panelWidth / 2;
-		int tabIndex = tab.ordinal();
-		int tabX = panelX + half * tabIndex;
-		int tabWidth = tabIndex == 1 ? panelWidth - half : half;
-		graphics.fill(tabX + 3, 47, tabX + tabWidth - 3, 49, accent());
+		var layout = new FriendsLayout(panelX, panelWidth, height);
+		ScreenChrome.drawPanel(graphics, panelX, 2, panelWidth, height - 6);
+		if (!compactHeader) graphics.text(font, title, panelX + 12, 16, accentSoft());
+		int tabX = layout.tabX() + tab.ordinal() * (layout.tabWidth() + 4);
+		int tabWidth = tab == Tab.BLACKLIST ? layout.tabWidth() : Math.min(layout.tabWidth(), panelWidth - layout.tabWidth() - 164);
+		graphics.fill(tabX + 6, 32, tabX + tabWidth - 6, 34, accent());
 		if (tab == Tab.BLACKLIST) {
-			if (blacklistMode == BlacklistMode.NICKS) {
-				int columnWidth = (panelWidth - 46) / 2;
-				graphics.text(font, "Подсказки игроков сервера", panelX + 18, 106, textMuted());
-				graphics.text(font, "Локальный мут Discord", panelX + 28 + columnWidth, 106, textMuted());
-			} else {
-				graphics.text(font, "*-любое количество символов, например *нордпорт* работает что любое сообщение,",
-						panelX + 18, 106, textMuted());
-				graphics.text(font, "где есть слово нордпорт не отобразится у вас в чате",
-						panelX + 18, 116, textMuted());
-			}
+			boolean words = blacklistMode == BlacklistMode.WORDS;
+			int count = words ? config.mutedWords.size() : config.discordMutedPlayers.size();
+			new BlacklistLayout(panelX, panelWidth, height).draw(graphics, font, words, count,
+					!suggestionButtons.isEmpty() && suggestionButtons.getFirst().visible);
 		} else {
-			int columnWidth = (panelWidth - 46) / 2;
-			int rightX = panelX + 28 + columnWidth;
-			graphics.text(font, "Список друзей", panelX + 18, 139, textMuted());
-			graphics.text(font, selectedFriend == null ? "Друг не выбран" : "Выбран: " + selectedFriend,
-					rightX, 60, selectedFriend == null ? textMuted() : success());
-			if (selectedFriend != null) {
-				boolean online = onlineFriends.contains(selectedFriend.toLowerCase(Locale.ROOT));
-				graphics.text(font, online ? "Сейчас онлайн" : "Последний вход: " + lastSeenFor(selectedFriend),
-						rightX, 68, online ? online() : textMuted());
+			int left = layout.left(), right = layout.right(), column = layout.column();
+			int center = right + column / 2;
+			int size = activeFriends().size();
+			graphics.roundedFill(left - 6, layout.start() - 6, left + column + 6, layout.footer() + 24,
+					safeRadiusLarge(), surfacePressed());
+			if (friendSuggestionButtons.isEmpty() || !friendSuggestionButtons.getFirst().visible) {
+				String label = column < 170 ? "Друзья " + size : "Друзья · " + size;
+				String count = "В сети " + onlineFriends.size();
+				graphics.text(font, label, left + 2, layout.start() + 31, text());
+				graphics.text(font, count, left + column - font.width(count) - 2, layout.start() + 31, online());
+			}
+			if (size == 0) {
+				graphics.centeredText(font, "Пока нет друзей", left + column / 2, layout.listTop() + 10, textMuted());
+			}
+			int pages = Pagination.maxPage(size, layout.rows()) + 1;
+			if (pages > 1) {
+				graphics.centeredText(font, (friendPage + 1) + " / " + pages, left + column / 2, layout.footer() + 6, textMuted());
+			}
+			if (selectedFriend == null) {
+				int y = (layout.start() + layout.footer()) / 2 - 20;
+				graphics.centeredText(font, size == 0 ? "Добавьте друга" : "Выберите друга", center, y, text());
+				graphics.centeredText(font, size == 0 ? "Введите ник слева" : "Нажмите на ник слева", center, y + 16, textMuted());
+			} else {
+				boolean connected = onlineFriends.contains(selectedFriend.toLowerCase(Locale.ROOT));
+				FriendRowButton.drawIdentity(graphics, font, selectedFriend,
+						FriendRowButton.presence(connected, lastSeenFor(selectedFriend)), connected,
+						right, layout.start() + (layout.spacious() ? 15 : 10), column - layout.removeWidth() - 4,
+						layout.spacious() ? 30 : 18);
+				if (layout.spacious()) {
+					graphics.text(font, "Личное сообщение", right, layout.actionY(0) - 13, textMuted());
+					graphics.text(font, "Игровая почта", right, layout.actionY(1) - 13, textMuted());
+					graphics.text(font, "Перевод денег", right, layout.actionY(2) - 13, textMuted());
+				}
+			}
+			if (layout.spacious()) {
+				graphics.text(font, "Автоприём телепорта", right, layout.footer() - 29, textMuted());
 			}
 		}
 
 		if (!status.empty()) {
-			int statusY = height - 53;
-			graphics.centeredText(font, status.text(), width / 2, statusY, status.color());
+			if (tab == Tab.BLACKLIST) {
+				graphics.textWithWordWrap(font, Component.literal(status.text()), panelX + 14, height - 33,
+						panelWidth - 28, status.color());
+			} else {
+				graphics.centeredText(font, font.plainSubstrByWidth(status.text(), panelWidth - 20), width / 2, height - 53, status.color());
+			}
 		}
-		CreditRenderer.draw(graphics, font, panelX + 4, height - 13, textMuted());
 	}
 
 	private static Tooltip help(String text) {
@@ -741,7 +761,7 @@ public final class ResponderScreen extends CompatScreen {
 	}
 
 	private enum Tab {
-		BLACKLIST("Чёрный список", "Настроить мут пользователей, Discord и слов"),
+		BLACKLIST("Чёрный список", "Скрыть сообщения игроков или отфильтровать текст"),
 		FRIENDS("Друзья", "Сохранить друзей и использовать команды Vanilla-box");
 
 		private final String title;

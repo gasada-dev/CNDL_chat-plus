@@ -180,6 +180,24 @@ final class ChatTabControllerTest {
 	}
 
 	@Test
+	void movingCustomTabKeepsActiveRouteAndHiddenTabsAcrossReload() {
+		var config = ResponderConfig.defaults();
+		config.hiddenBuiltInTabs = List.of("LOCAL");
+		controller.reloadConfig(config);
+		var voice = custom(controller, CustomChatTab.DEFAULT_VOICE_ID);
+		controller.selectTab(voice, null);
+		config.chatTabOrder = controller.movedOrder(config, voice, controller.definitions().getFirst());
+		var gson = new com.google.gson.Gson();
+		var restored = ResponderConfigJson.read(gson, gson.toJson(config));
+		restored.hiddenBuiltInTabs = List.of();
+		controller.reloadConfig(restored);
+		assertEquals(voice, controller.definitions().getFirst());
+		assertEquals(voice, controller.activeDefinition());
+		assertEquals(ChatTab.ALL, controller.definitions().get(1).builtIn());
+		assertTrue(controller.definitions().stream().anyMatch(tab -> tab.builtIn() == ChatTab.LOCAL));
+	}
+
+	@Test
 	void customTabMatchesNormalizedCanonicalDisplayText() {
 		ChatTimestamps timestamps = new ChatTimestamps(() -> true);
 		ResponderConfig config = ResponderConfig.defaults();

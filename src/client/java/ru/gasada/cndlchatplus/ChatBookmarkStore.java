@@ -72,6 +72,7 @@ public final class ChatBookmarkStore {
 				lastSaveSucceeded = save();
 			}
 		}
+		purgeExpired();
 	}
 
 	public void disconnect() {
@@ -112,16 +113,41 @@ public final class ChatBookmarkStore {
 	}
 
 	public boolean remove(String id) {
-		boolean removed = id != null && bookmarks.removeIf(bookmark -> id.equals(bookmark.id()));
-		if (removed) saveAfterMutation();
-		return removed;
+		return changeDeletion(id, true);
+	}
+
+	boolean restore(String id) {
+		purgeExpired();
+		return changeDeletion(id, false);
+	}
+
+	private boolean changeDeletion(String id, boolean delete) {
+		for (int i = 0; i < bookmarks.size(); i++) {
+			var entry = bookmarks.get(i);
+			if (entry.id().equals(id) && (entry.deletedAt() == 0) == delete) {
+				bookmarks.set(i, entry.withDeletion(delete ? Math.max(1, clock.getAsLong()) : 0));
+				saveAfterMutation();
+				return true;
+			}
+		}
+		return false;
+	}
+
+	void purgeExpired() {
+		long now = clock.getAsLong();
+		if (bookmarks.removeIf(entry -> TrashRetention.expired(entry.deletedAt(), now))) saveAfterMutation();
+	}
+
+	List<ChatBookmark> trash() {
+		return bookmarks.stream().filter(entry -> entry.deletedAt() > 0)
+				.sorted(Comparator.comparingLong(ChatBookmark::deletedAt).reversed()).toList();
 	}
 
 	public boolean updateText(String id, String text) {
 		if (id == null) return false;
 		for (int index = 0; index < bookmarks.size(); index++) {
 			ChatBookmark bookmark = bookmarks.get(index);
-			if (!id.equals(bookmark.id())) continue;
+			if (bookmark.deletedAt() != 0 || !id.equals(bookmark.id())) continue;
 			String canonical = sanitizeText(text, bookmark.channel());
 			if (canonical.isBlank()) return false;
 			bookmarks.set(index, new ChatBookmark(bookmark.id(), bookmark.savedAtMillis(),
@@ -133,13 +159,14 @@ public final class ChatBookmarkStore {
 	}
 
 	public void clear() {
-		if (bookmarks.isEmpty()) return;
-		bookmarks.clear();
+		if (snapshot().isEmpty()) return;
+		long now = Math.max(1, clock.getAsLong());
+		bookmarks.replaceAll(entry -> entry.deletedAt() == 0 ? entry.withDeletion(now) : entry);
 		saveAfterMutation();
 	}
 
 	public List<ChatBookmark> snapshot() {
-		return List.copyOf(bookmarks);
+		return bookmarks.stream().filter(entry -> entry.deletedAt() == 0).toList();
 	}
 
 	public String scopeLabel() {
@@ -253,7 +280,7 @@ public final class ChatBookmarkStore {
 		Long messageTimestamp = bookmark.messageTimestampMillis() != null
 				&& bookmark.messageTimestampMillis() > 0 ? bookmark.messageTimestampMillis() : null;
 		return new ChatBookmark(bookmark.id().trim(), bookmark.savedAtMillis(), messageTimestamp,
-				sanitizeChannel(bookmark.channel()), sanitizeSender(bookmark.sender()), text);
+				sanitizeChannel(bookmark.channel()), sanitizeSender(bookmark.sender()), text, Math.max(0, bookmark.deletedAt()));
 	}
 
 	private static String sanitizeChannel(String channel) {

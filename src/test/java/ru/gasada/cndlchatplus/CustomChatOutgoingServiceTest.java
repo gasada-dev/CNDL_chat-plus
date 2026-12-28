@@ -73,36 +73,27 @@ final class CustomChatOutgoingServiceTest {
 
 	@Test
 	void oversizedCommandBackedMessageIsInterceptedWithoutSending() {
-		RecordingTransport transport = new RecordingTransport();
-		List<String> recorded = new ArrayList<>();
-		List<CustomChatOutgoingService.FailedMessage> failures = new ArrayList<>();
-		ChatTabController tabs = controller(ResponderConfig.defaults());
-		tabs.selectTab(custom(tabs), null);
-
-		assertTrue(new CustomChatOutgoingService(tabs,
-				new OutgoingChatService(transport, recorded::add), failures::add)
-				.route("x".repeat(OutgoingChatService.MAX_OUTGOING_LENGTH)));
-		assertTrue(recorded.isEmpty());
-		assertTrue(transport.commands.isEmpty());
-		assertEquals(1, failures.size());
-		assertEquals("x".repeat(OutgoingChatService.MAX_OUTGOING_LENGTH), failures.getFirst().text());
+		assertRejectedMessage(new RecordingTransport(), "x".repeat(OutgoingChatService.MAX_OUTGOING_LENGTH));
 	}
 
 	@Test
 	void disconnectedCommandBackedMessageIsInterceptedWithoutSending() {
-		RecordingTransport transport = new RecordingTransport(false);
+		assertRejectedMessage(new RecordingTransport(false), "привет");
+	}
+
+	private static void assertRejectedMessage(RecordingTransport transport, String text) {
 		List<String> recorded = new ArrayList<>();
 		List<CustomChatOutgoingService.FailedMessage> failures = new ArrayList<>();
 		ChatTabController tabs = controller(ResponderConfig.defaults());
 		tabs.selectTab(custom(tabs), null);
 
 		assertTrue(new CustomChatOutgoingService(tabs,
-				new OutgoingChatService(transport, recorded::add), failures::add).route("привет"));
+				new OutgoingChatService(transport, recorded::add), failures::add).route(text));
 		assertTrue(recorded.isEmpty());
 		assertTrue(transport.commands.isEmpty());
 		assertEquals(1, failures.size());
-		assertEquals("привет", failures.getFirst().text());
-		assertEquals("gc привет", failures.getFirst().command());
+		assertEquals(text, failures.getFirst().text());
+		assertEquals("gc " + text, failures.getFirst().command());
 	}
 
 	@Test

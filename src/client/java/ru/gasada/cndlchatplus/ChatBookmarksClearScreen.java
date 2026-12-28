@@ -38,7 +38,7 @@ public final class ChatBookmarksClearScreen extends CompatScreen {
 	@Override
 	protected void renderContent(CompatGraphics graphics, int mouseX, int mouseY, float delta) {
 		graphics.centeredText(font, title, width / 2, height / 2 - 18, warning());
-		graphics.centeredText(font, "Действие нельзя отменить", width / 2, height / 2, textMuted());
+		graphics.centeredText(font, "Заметки можно восстановить в течение 7 дней", width / 2, height / 2, textMuted());
 	}
 
 	@Override

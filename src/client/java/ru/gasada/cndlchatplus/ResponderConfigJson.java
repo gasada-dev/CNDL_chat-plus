@@ -28,10 +28,16 @@ final class ResponderConfigJson {
 		JsonElement enabled = compatible.remove("chatAlertsEnabled");
 		JsonElement rules = compatible.remove("chatAlertRules");
 		JsonElement customTabs = compatible.remove("customChatTabs");
+		JsonElement order = compatible.remove("chatTabOrder");
 		JsonElement hiddenTabs = compatible.remove("hiddenBuiltInTabs");
 		boolean missingTabTextScalePercent = !compatible.has("chatTabTextScalePercent");
 		ResponderConfig config = gson.fromJson(compatible, ResponderConfig.class);
 		if (config == null) return null;
+		if (order != null && order.isJsonArray()) {
+			for (JsonElement id : order.getAsJsonArray()) {
+				if (id.isJsonPrimitive() && id.getAsJsonPrimitive().isString()) config.chatTabOrder.add(id.getAsString());
+			}
+		}
 		if (missingTabTextScalePercent) config.chatTabTextScalePercent = null;
 		config.chatAlertsEnabled = enabled != null && enabled.isJsonPrimitive()
 				&& enabled.getAsJsonPrimitive().isBoolean() ? enabled.getAsBoolean() : true;

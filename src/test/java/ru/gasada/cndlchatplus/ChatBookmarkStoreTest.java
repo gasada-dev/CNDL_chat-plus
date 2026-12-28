@@ -63,6 +63,28 @@ final class ChatBookmarkStoreTest {
 	}
 
 	@Test
+	void restoreAndClearKeepOriginalDeletionDeadlinesAcrossServers() throws Exception {
+		var store = store();
+		store.connect("one", "one");
+		var first = store.addNote("первая");
+		assertTrue(store.remove(first.id()));
+		clock.incrementAndGet();
+		var second = store.addNote("вторая");
+		store.clear();
+		store.connect("two", "two");
+		assertTrue(store.trash().isEmpty());
+		store.connect("one", "one");
+		assertEquals(2, store.trash().size());
+		clock.addAndGet(java.time.Duration.ofDays(7).toMillis() - 1);
+		assertFalse(store.restore(first.id()));
+		assertTrue(store.restore(second.id()));
+		store.connect("one", "one");
+		assertEquals(List.of(second), store.snapshot());
+		assertTrue(store.trash().isEmpty());
+		assertFalse(Files.readString(directory.resolve("one.json")).contains("первая"));
+	}
+
+	@Test
 	void persistsPerServerAndCleansTemporaryFile() {
 		ChatBookmarkStore store = store();
 		store.connect("one", "one.example:25565");
@@ -111,7 +133,7 @@ final class ChatBookmarkStoreTest {
 		ChatBookmarkStore store = store();
 		store.connect("broken", "broken");
 		store.disconnect();
-		assertTrue(java.util.Arrays.equals(corrupt, Files.readAllBytes(path)));
+		assertArrayEquals(corrupt, Files.readAllBytes(path));
 	}
 
 	@Test
@@ -181,17 +203,6 @@ final class ChatBookmarkStoreTest {
 	}
 
 	@Test
-	void failedWriteKeepsRuntimeDataAndReportsFailure() throws Exception {
-		Path notDirectory = directory.resolve("file");
-		Files.writeString(notDirectory, "occupied", StandardCharsets.UTF_8);
-		ChatBookmarkStore store = new ChatBookmarkStore(notDirectory, clock::get);
-		store.connect("server", "server");
-		store.add(ChatTab.LOCAL, null, "важное");
-		assertFalse(store.lastSaveSucceeded());
-		assertEquals("важное", store.snapshot().getFirst().text());
-	}
-
-	@Test
 	void updatesOnlyTextInPlaceAndPersistsAcrossReconnect() throws Exception {
 		Files.writeString(directory.resolve("server.json"), """
 				[
@@ -226,16 +237,18 @@ final class ChatBookmarkStoreTest {
 		assertFalse(store.updateText(bookmark.id(), "   "));
 		assertFalse(store.updateText("unknown", "замена"));
 		assertEquals(List.of(bookmark), store.snapshot());
-		assertTrue(java.util.Arrays.equals(saved, Files.readAllBytes(directory.resolve("server.json"))));
+		assertArrayEquals(saved, Files.readAllBytes(directory.resolve("server.json")));
 	}
 
 	@Test
-	void failedUpdateWriteKeepsRuntimeEditAndReportsFailure() throws Exception {
+	void failedWritesKeepBothNewAndEditedTextInMemoryAndReportFailure() throws Exception {
 		Path notDirectory = directory.resolve("file");
 		Files.writeString(notDirectory, "occupied", StandardCharsets.UTF_8);
 		ChatBookmarkStore store = new ChatBookmarkStore(notDirectory, clock::get);
 		store.connect("server", "server");
 		ChatBookmark bookmark = store.add(ChatTab.LOCAL, null, "до изменения");
+		assertFalse(store.lastSaveSucceeded());
+		assertEquals("до изменения", store.snapshot().getFirst().text());
 
 		assertTrue(store.updateText(bookmark.id(), "после изменения"));
 		assertEquals("после изменения", store.snapshot().getFirst().text());

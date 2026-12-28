@@ -11,7 +11,7 @@ import net.minecraft.client.gui.Font;
 import net.minecraft.resources.Identifier;
 
 public final class MarriageHud {
-	private static final String TITLE = "Брак";
+	private static final String TITLE = "♥ Брак";
 	private static final int HEIGHT = 30;
 
 	private final VanillaBoxRuntime runtime;
@@ -58,9 +58,7 @@ public final class MarriageHud {
 		MarriageHudSnapshot snapshot = controller.snapshot();
 		if (!visible(snapshot)) return false;
 		PartnerStatus status = partnerStatus(snapshot.partner(), onlinePlayers);
-		int contentWidth = Math.max(font.width(TITLE), font.width(status.line(snapshot.partner())));
-		Bounds bounds = bounds(screenWidth, screenHeight, contentWidth, friendsHud.occupiedHeight(),
-				friendsHud.renderedWidth());
+		Bounds bounds = cardBounds(font, snapshot.partner(), status, screenWidth, screenHeight);
 		HudLayout.Frame frame = HudLayout.Element.MARRIAGE.layout().frame(screenWidth, screenHeight,
 				bounds.x(), bounds.y(), bounds.width(), bounds.height());
 		if (!bounds.contains(frame.localX(mouseX), frame.localY(mouseY))) return false;
@@ -79,30 +77,33 @@ public final class MarriageHud {
 		return enabled.getAsBoolean() && snapshot.visible();
 	}
 
+	private Bounds cardBounds(Font font, String partner, PartnerStatus status, int width, int height) {
+		int contentWidth = Math.max(font.width(TITLE), ScreenChrome.HUD_NAME_INDENT + font.width(status.line(partner)));
+		return bounds(width, height, contentWidth, friendsHud.occupiedHeight(), friendsHud.renderedWidth());
+	}
+
 	private void render(CompatGraphics graphics, MarriageHudSnapshot snapshot) {
 		if (!CndlChatPlusClient.CONNECTION_GATE.active() || !visible(snapshot)) return;
 		Font font = Minecraft.getInstance().font;
 		PartnerStatus status = partnerStatus(snapshot.partner(), onlinePlayers);
-		int contentWidth = Math.max(font.width(TITLE), font.width(status.line(snapshot.partner())));
-		Bounds bounds = bounds(graphics.guiWidth(), graphics.guiHeight(), contentWidth,
-				friendsHud.occupiedHeight(), friendsHud.renderedWidth());
+		Bounds bounds = cardBounds(font, snapshot.partner(), status, graphics.guiWidth(), graphics.guiHeight());
 		HudLayout layout = HudLayout.Element.MARRIAGE.layout();
 		layout.frame(graphics.guiWidth(), graphics.guiHeight(), bounds.x(), bounds.y(), bounds.width(), bounds.height()).push(graphics);
-		graphics.fill(bounds.x(), bounds.y(), bounds.x() + bounds.width(), bounds.y() + bounds.height(),
-				layout.tint(ThemeTokens.marriageSurface()));
-		graphics.outline(bounds.x(), bounds.y(), bounds.width(), bounds.height(), layout.tint(ThemeTokens.marriageBorder()));
+		ScreenChrome.drawHudPanel(graphics, layout, bounds.x(), bounds.y(), bounds.width(), bounds.height(),
+				ThemeTokens.marriageSurface(), ThemeTokens.marriageBorder());
 		graphics.text(font, TITLE, bounds.x() + 6, bounds.y() + 4, layout.tint(ThemeTokens.marriageAccent()));
-		graphics.text(font, snapshot.partner(), bounds.x() + 6, bounds.y() + 15, layout.tint(ThemeTokens.marriageText()));
+		ScreenChrome.drawHudName(graphics, font, snapshot.partner(), bounds.x() + 6, bounds.y() + 17,
+				layout.tint(status.color()), layout.tint(ThemeTokens.marriageText()));
 		if (!status.text().isEmpty()) {
-			graphics.text(font, status.text(), bounds.x() + 10 + font.width(snapshot.partner()),
-					bounds.y() + 15, layout.tint(status.color()));
+			graphics.text(font, status.text(), bounds.x() + 6 + ScreenChrome.HUD_NAME_INDENT + font.width(snapshot.partner() + " "),
+					bounds.y() + 17, layout.tint(status.color()));
 		}
 		graphics.popPose();
 	}
 
 	static PartnerStatus partnerStatus(String partner, Set<String> onlinePlayers) {
 		return onlinePlayers.contains(partner.toLowerCase(Locale.ROOT))
-				? new PartnerStatus("", ThemeTokens.textMuted())
+				? new PartnerStatus("", ThemeTokens.online())
 				: new PartnerStatus("оффлайн", ThemeTokens.textMuted());
 	}
 

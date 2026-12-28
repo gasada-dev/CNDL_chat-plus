@@ -41,6 +41,16 @@ final class ChatTabConfigSanitizer {
 		return result;
 	}
 
+	static List<String> order(List<String> preferred, List<CustomChatTab> custom) {
+		var ids = new java.util.LinkedHashSet<String>();
+		for (ChatTab tab : ChatTab.values()) ids.add(ChatTabDefinition.builtIn(tab).id());
+		for (CustomChatTab tab : custom) ids.add("custom:" + tab.id);
+		var order = new ArrayList<String>();
+		for (String id : preferred) if (ids.remove(id)) order.add(id);
+		order.addAll(ids);
+		return order;
+	}
+
 	static List<String> hiddenBuiltIns(List<String> source) {
 		if (source == null) return new ArrayList<>();
 		List<String> result = new ArrayList<>();
